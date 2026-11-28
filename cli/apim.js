@@ -94,6 +94,13 @@ ${SETUP_HELP}
   subscriptions transfer <ws> <id> --plan <plan> [--api <api>]
   applications list <ws>
   drift <ws>                            run drift detection and print the reports
+  reports usage <ws> [--period last-month | --from 2026-10-01 --to 2026-10-31]
+          [--by api|plan|application|team|subscription] [--split month|week|day] [--compare]
+          [--api id] [--plan id] [--application id] [--team id] [--subscription id]
+          [-o table|json|yaml|xlsx|csv] [--out file]
+                                       the calls of a period, as the usage billing counts them, with the
+                                       prices of the plans; xlsx and csv written to --out (or the name
+                                       the server gives) — the periods are in UTC
   audit <ws> [--limit n] [--q text]
   export <ws>                           full export, re-importable
   import <ws> -f <file>
@@ -275,6 +282,35 @@ async function main() {
     }
     case 'metrics':
       return process.stdout.write(await call('GET', '/metrics'));
+    case 'reports': {
+      if (sub !== 'usage') throw new Error('reports usage <ws> …');
+      const q = new URLSearchParams();
+      for (const k of ['period', 'from', 'to', 'by', 'split', 'api', 'plan', 'application', 'team', 'subscription']) if (typeof flags[k] === 'string') q.set(k, flags[k]);
+      if (!q.has('period') && !q.has('from')) q.set('period', 'last-month');
+      if (flags.compare) q.set('compare', 'true');
+      const path = `${ws(a1)}/reports/usage`;
+      if (['xlsx', 'csv'].includes(OUTPUT)) {
+        q.set('format', OUTPUT);
+        const res = await fetch(`${URL_BASE}/api${path}?${q}`, { headers: { authorization: `Bearer ${TOKEN}` } });
+        if (!res.ok) throw new Error(`${res.status} ${(await res.json().catch(() => ({}))).error || ''}`);
+        const target = typeof flags.out === 'string' ? flags.out : /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || `usage.${OUTPUT}`;
+        writeFileSync(target, new Uint8Array(await res.arrayBuffer()));
+        return console.error(`written: ${target}`);
+      }
+      const r = await call('GET', `${path}?${q}`);
+      if (OUTPUT !== 'table') return print(r);
+      console.log(`${r.period.from.slice(0, 10)} to ${r.period.to.slice(0, 10)} (UTC, excluded), by ${r.by}${r.previous ? `, against ${r.previous.from.slice(0, 10)} to ${r.previous.to.slice(0, 10)}` : ''}`);
+      const total = { names: { [r.by === 'subscription' ? 'application' : r.by === 'plan' ? 'api' : r.by]: 'Total' }, ...r.totals, previous: { calls: r.totals.previous_calls }, change: r.totals.previous_calls ? (r.totals.calls - r.totals.previous_calls) / r.totals.previous_calls : null };
+      const name = (x) => Object.values(x.names).filter(Boolean).join(' › ');
+      return print([...r.rows, total], [
+        [r.by, name],
+        ['calls', (x) => x.calls],
+        ...(r.previous ? [['change', (x) => (x.change === null || x.change === undefined ? '' : `${x.change >= 0 ? '+' : ''}${Math.round(x.change * 1000) / 10}%`)]] : []),
+        ['errors', (x) => x.errors],
+        ['billed', (x) => x.billed],
+        ...r.currencies.map((c) => [c, (x) => (x.amounts?.[c] ?? 0).toFixed(2)]),
+      ]);
+    }
     case 'gateway': {
       if (sub !== 'setup') return print(await call('GET', '/gateway/status'));
       const report = await call('POST', '/gateway/setup', setupRequest(flags));

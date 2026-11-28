@@ -214,3 +214,33 @@ describe('as a file', () => {
     expect(sheet.find((l) => l.startsWith('Ships,'))).toStartWith('Ships,Fleet,190,');
   });
 });
+
+describe('from the command line', () => {
+  // in its own process, the server answering from this one: not a synchronous spawn
+  const cli = async (...args) => {
+    const p = Bun.spawn(['bun', 'cli/apim.js', 'reports', 'usage', WS, ...args], {
+      cwd: new URL('..', import.meta.url).pathname,
+      env: { ...process.env, APIM_URL: `http://localhost:${config.port}`, APIM_TOKEN: 'reports-test-token' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    const [stdout, stderr] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+    return { stdout, stderr };
+  };
+
+  test('a table, its total, the change against the period before', async () => {
+    const out = await cli('--from', '2026-09-01', '--to', '2026-09-30', '--by', 'application', '--compare');
+    const lines = out.stdout.trim().split('\n');
+    expect(lines[0]).toBe('2026-09-01 to 2026-10-01 (UTC, excluded), by application, against 2026-08-01 to 2026-09-01');
+    expect(lines[1].trim().split(/\s{2,}/)).toEqual(['APPLICATION', 'CALLS', 'CHANGE', 'ERRORS', 'BILLED', 'EUR']);
+    expect(lines.find((l) => l.startsWith('Ships')).trim().split(/\s{2,}/)).toEqual(['Ships › Fleet', '100', '+100%', '15', '85', '0.85']);
+    expect(lines.at(-1).split(/\s{2,}/)[0]).toBe('Total');
+  });
+
+  test('a spreadsheet written where it is asked', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apim-report-cli-'));
+    const out = await cli('--period', 'last-month', '-o', 'xlsx', '--out', join(dir, 'month.xlsx'));
+    expect(out.stderr).toContain(`written: ${join(dir, 'month.xlsx')}`);
+    expect([...readFileSync(join(dir, 'month.xlsx')).slice(0, 2)]).toEqual([0x50, 0x4b]);
+  });
+});
