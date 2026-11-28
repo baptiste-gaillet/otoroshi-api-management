@@ -178,10 +178,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
+    // adopted, the product removes what it deployed; what it did not deploy is still the hand-made one
     if (state.adopted) await call('DELETE', ws(`/apis/${API}`));
-    else await otoroshi('DELETE', `${APIS}/${API}`);
     if (state.old) await call('DELETE', ws(`/apis/${OLD}`));
-    else await otoroshi('DELETE', `${APIS}/${OLD}`).catch(() => null);
+    for (const id of [API, OLD]) await otoroshi('DELETE', `${APIS}/${id}`).catch(() => null);
     await call('DELETE', `/workspaces/${WS}`);
   } catch (e) {
     console.error('cleanup', e.message);
