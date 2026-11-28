@@ -77,7 +77,7 @@ function Members() {
       <div className="card">
         <div className="card-body row wrap">
           <Input value={invite.email} onChange={(v) => setInvite({ ...invite, email: v })} placeholder={tr('email')} />
-          <Select value={invite.role} onChange={(v) => setInvite({ ...invite, role: v })} options={['admin', 'producer', 'consumer']} style={{ width: 160 }} />
+          <Select value={invite.role} onChange={(v) => setInvite({ ...invite, role: v })} options={['admin', 'producer', 'viewer', 'consumer']} style={{ width: 160 }} />
           <button
             className="btn primary"
             disabled={!invite.email}
@@ -93,6 +93,9 @@ function Members() {
           >
             {tr('Add member')}
           </button>
+          <p className="faint small" style={{ flexBasis: '100%', margin: 0 }}>
+            {tr('admin: everything of the workspace · producer: the APIs of its teams and their subscriptions · viewer: the dashboards and the reports, nothing else — for the business · consumer: the developer portal')}
+          </p>
         </div>
       </div>
       )}
@@ -128,7 +131,7 @@ function Members() {
                           await wapi.post('/members', { user_id: m.id, role });
                           state.reload();
                         }}
-                        options={['admin', 'producer', 'consumer']}
+                        options={['admin', 'producer', 'viewer', 'consumer']}
                         style={{ width: 140 }}
                       />
                       )}

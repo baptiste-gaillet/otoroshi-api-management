@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useRouter } from '../../shared/router.jsx';
+import { InsightLinks } from '../insights.jsx';
 import { fmtRelative } from '../../shared/lib.js';
 import { Callout, Empty, Field, Icon, Input, Loader, Modal, Select, Setting, Switch, TextArea, errorMessage, useConfirm, useLoad, useToast } from '../../shared/ui.jsx';
 import { api, useWs, useMetadataFields } from '../context.jsx';
@@ -155,7 +156,12 @@ export function ApplicationPage({ id }) {
           const set = (k) => (v) => setForm({ ...f, [k]: v });
           return (
             <>
-              <PageHead crumbs={[{ label: tr('Applications'), to: `/ws/${slug}/applications` }, { label: app.name }]} title={app.name} sub={tr('team {0} · {1}', [app.team_name, app.id])} />
+              <PageHead
+                crumbs={[{ label: tr('Applications'), to: `/ws/${slug}/applications` }, { label: app.name }]}
+                title={app.name}
+                sub={tr('team {0} · {1}', [app.team_name, app.id])}
+                actions={<InsightLinks slug={slug} context={{ application: app.id }} />}
+              />
               <div className="tabs mb-16">
                 {['subscriptions', 'identity', 'usage'].map((t) => (
                   <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>

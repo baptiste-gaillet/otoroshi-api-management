@@ -144,6 +144,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
 .mb-8 { margin-bottom: 8px; } .mb-16 { margin-bottom: 16px; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .right { text-align: right; }
+.table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .center { text-align: center; }
 .nowrap { white-space: nowrap; }
 .positive-text { color: var(--positive-text); }

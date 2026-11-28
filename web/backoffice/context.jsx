@@ -23,8 +23,9 @@ export function wsApi(ws) {
 export function useWs() {
   const s = useSession();
   const role = s.workspace?.role || null;
-  // the console follows the rights the admin api enforces: admin, or producer
-  return { ws: s.workspace, slug: s.workspace?.slug, wapi: wsApi(s.workspace?.slug), session: s, role, isAdmin: role === 'admin' };
+  // the console follows the rights the admin api enforces: admin, producer, or viewer — who reads the
+  // dashboards and the reports, nothing else
+  return { ws: s.workspace, slug: s.workspace?.slug, wapi: wsApi(s.workspace?.slug), session: s, role, isAdmin: role === 'admin', isViewer: role === 'viewer' && !s.user?.is_admin };
 }
 
 // the typed metadata fields of a scope

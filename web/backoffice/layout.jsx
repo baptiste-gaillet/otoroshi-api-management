@@ -298,6 +298,10 @@ export function Layout({ children }) {
   const [unread, setUnread] = useState(0);
   // the people of the workspace who answer the conversations of its portal
   const answers = ['admin', 'producer'].includes(workspace?.role) || user.is_admin;
+  // a viewer reads the dashboards and the reports, nothing else
+  const viewer = workspace?.role === 'viewer' && !user.is_admin;
+  // the gateway, for those who operate on it somewhere
+  const operates = user.is_admin || workspaces.some((w) => ['admin', 'producer'].includes(w.role));
   useEffect(() => {
     const on = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -309,7 +313,7 @@ export function Layout({ children }) {
     return () => window.removeEventListener('keydown', on);
   }, []);
   useEffect(() => {
-    if (!workspace) return;
+    if (!workspace || viewer) return;
     wsApi(workspace.slug)
       .get('/subscriptions?status=pending')
       .then((x) => setPending(x.length))
@@ -335,7 +339,7 @@ export function Layout({ children }) {
     <div className="app">
       <aside className="sidebar" aria-label={tr('main navigation')}>
         {/* the brand leads home: the home of the current workspace */}
-        <Link to={ws ? `/ws/${ws}` : '/'} className="brand" aria-label={tr('home')}>
+        <Link to={ws ? (viewer ? `/ws/${ws}/observability` : `/ws/${ws}`) : '/'} className="brand" aria-label={tr('home')}>
           <div className="brand-mark">{tr('O')}</div>
           <div>
             <div className="brand-name">{tr('API Management')}</div>
@@ -373,14 +377,26 @@ export function Layout({ children }) {
             )}
           </Dropdown>
         ) : null}
-        <button className="search-trigger" onClick={() => setSearch(true)}>
-          <Icon name="search" />
-          <span className="grow" style={{ textAlign: 'left' }}>
-            {tr('Search')}
-          </span>
-          <span className="kbd">{tr('⌘K')}</span>
-        </button>
-        {ws && (
+        {!viewer && (
+          <button className="search-trigger" onClick={() => setSearch(true)}>
+            <Icon name="search" />
+            <span className="grow" style={{ textAlign: 'left' }}>
+              {tr('Search')}
+            </span>
+            <span className="kbd">{tr('⌘K')}</span>
+          </button>
+        )}
+        {ws && viewer && (
+          <>
+            <NavLink to={`/ws/${ws}/observability`} icon="chart">
+              {tr('Observability')}
+            </NavLink>
+            <NavLink to={`/ws/${ws}/reports`} icon="doc">
+              {tr('Reports')}
+            </NavLink>
+          </>
+        )}
+        {ws && !viewer && (
           <>
             <NavLink to={`/ws/${ws}`} icon="home" exact>
               {tr('Home')}
@@ -402,6 +418,9 @@ export function Layout({ children }) {
             <NavLink to={`/ws/${ws}/observability`} icon="chart">
               {tr('Observability')}
             </NavLink>
+            <NavLink to={`/ws/${ws}/reports`} icon="doc">
+              {tr('Reports')}
+            </NavLink>
             <NavLink to={`/ws/${ws}/audit`} icon="audit">
               {tr('Audit')}
             </NavLink>
@@ -411,7 +430,7 @@ export function Layout({ children }) {
           </>
         )}
         <div className="sidebar-bottom">
-          <GatewayPill />
+          {operates && <GatewayPill />}
           {user.is_admin && (
             <NavLink to="/settings" icon="settings">
               {tr('Global settings')}
@@ -421,7 +440,7 @@ export function Layout({ children }) {
         </div>
       </aside>
       <main className="main">{children}</main>
-      {search && <SearchPalette onClose={() => setSearch(false)} />}
+      {search && !viewer && <SearchPalette onClose={() => setSearch(false)} />}
     </div>
   );
 }

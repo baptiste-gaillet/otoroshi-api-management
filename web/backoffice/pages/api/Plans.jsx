@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { AUTH_LABELS, fmtNumber, fmtWindow } from '../../../shared/lib.js';
 import { Badge, Callout, Drawer, Empty, Field, Icon, Input, NumberInput, Seg, Select, Setting, StatusBadge, Switch, TagsInput, TextArea, Tabs, useLoad } from '../../../shared/ui.jsx';
-import { api as rootApi, useMetadataFields } from '../../context.jsx';
+import { api as rootApi, useMetadataFields, useWs } from '../../context.jsx';
+import { InsightLinks } from '../../insights.jsx';
 import { MetadataForm } from '../../../shared/metadata.jsx';
 import { AuthorizationServer, SharedResourcePicker, TrustedCAs } from './PlanAuth.jsx';
 import { THREAT_DEFAULTS, ThreatProtection } from './PlanThreats.jsx';
@@ -91,7 +92,9 @@ function PlanSummary({ p, draft }) {
   );
 }
 
-export function PlansTab({ draft, setDraft, readOnly, order }) {
+export function PlansTab({ api, draft, setDraft, readOnly, order }) {
+  const { slug } = useWs();
+  const apiId = api?.id;
   const [editing, setEditing] = useState(null);
   const page = useLocalPaging(draft.plans, { prefix: 'plans', size: 25, text: planText });
   const save = (p) => {
@@ -136,6 +139,11 @@ export function PlansTab({ draft, setDraft, readOnly, order }) {
                   <h3>{p.name}</h3>
                   {p.description && <p className="small muted">{p.description}</p>}
                   <PlanSummary p={p} draft={draft} />
+                  {apiId && (
+                    <div className="row mt-8">
+                      <InsightLinks slug={slug} context={{ api: apiId, plan: p.id }} size="xs" />
+                    </div>
+                  )}
                   {!readOnly && (
                     <div className="row mt-8">
                       <button className="btn sm" onClick={() => setEditing(p)}>

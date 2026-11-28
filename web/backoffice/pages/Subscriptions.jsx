@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, Link } from '../../shared/router.jsx';
+import { InsightLinks } from '../insights.jsx';
 import { AUTH_LABELS, fmtDate, fmtNumber, fmtRelative } from '../../shared/lib.js';
 import { Badge, Callout, DiffView, Drawer, Empty, Field, Icon, Loader, Secret, Select, StatusBadge, TextArea, errorMessage, useConfirm, useLoad, useToast } from '../../shared/ui.jsx';
 import { useWs, useMetadataFields } from '../context.jsx';
@@ -219,6 +220,9 @@ export function SubscriptionDrawer({ id, onClose, onChanged }) {
               <StatusBadge status={s.projection?.status || 'none'} />
             </div>
             {s.projection?.error && <Callout kind="warning" title={tr('Projection')}>{s.projection.error}</Callout>}
+            <div className="row wrap">
+              <InsightLinks slug={slug} context={{ api: s.api_id, plan: s.plan_id, application: s.application_id, subscription: s.id }} />
+            </div>
             <dl className="kv">
               <dt>{tr('Application')}</dt>
               <dd>

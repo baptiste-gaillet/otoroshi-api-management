@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useQuery, useRouter } from '../../shared/router.jsx';
+import { Link, useQuery, useRouter } from '../../shared/router.jsx';
+import { reportPath } from '../insights.jsx';
 import { fmtBytes, fmtDate, fmtNumber } from '../../shared/lib.js';
 import { Badge, Callout, Empty, Icon, Input, Loader, Modal, Select, StatusBadge, Tabs, useLoad } from '../../shared/ui.jsx';
 import { CodeView } from '../../shared/code-editor.jsx';
@@ -337,19 +338,21 @@ function useAnalyticsFilters(fixed = {}) {
     api: fixed.api || params.get('api') || '',
     plan: params.get('plan') || '',
     application: fixed.application || params.get('application') || '',
+    // one subscription: a link from it sets it, the filter bar shows it and takes it off
+    subscription: fixed.subscription || params.get('subscription') || '',
     status: params.get('status') || '',
     // an endpoint of the api: a method and a templated path
     endpoint: params.get('endpoint') || '',
     refresh: params.get('refresh') || '',
   };
   // what the endpoints offered depend on: the slice, but not the endpoint chosen in it
-  const scope = [tf.range, tf.ms ? '' : `${tf.from}|${tf.to}`, f.api, f.plan, f.application, f.status].join('|');
+  const scope = [tf.range, tf.ms ? '' : `${tf.from}|${tf.to}`, f.api, f.plan, f.application, f.subscription, f.status].join('|');
   const key = `${scope}|${f.endpoint}`;
   const query = (extra = {}) => {
     const { from, to } = timeframe(params);
     const q = new URLSearchParams({ from });
     if (to) q.set('to', to);
-    for (const k of ['api', 'plan', 'application', 'status', 'endpoint']) if (f[k]) q.set(k, f[k]);
+    for (const k of ['api', 'plan', 'application', 'subscription', 'status', 'endpoint']) if (f[k]) q.set(k, f[k]);
     // an extra value set, or taken out when empty: the endpoints offered are those of any endpoint
     for (const [k, v] of Object.entries(extra)) {
       if (v !== undefined && v !== null && v !== '') q.set(k, v);
@@ -364,10 +367,12 @@ function useAnalyticsFilters(fixed = {}) {
 function FilterBar({ fixed = {}, filters, reset, children }) {
   const { wapi, slug } = useWs();
   const { params, setParams, f } = filters;
-  const apis = useLoad(() => (fixed.api ? Promise.resolve([]) : wapi.get('/apis')), [slug]);
-  const apps = useLoad(() => (fixed.application ? Promise.resolve([]) : wapi.get('/applications')), [slug]);
+  // the apis, their plans and the applications, by name: what a viewer may read too
+  const scope = useLoad(() => wapi.get('/analytics/scope'), [slug]);
+  const apis = { data: scope.data?.apis };
+  const apps = { data: scope.data?.applications };
   // the plans of the api the view is on, or filtered on
-  const plans = useLoad(() => (f.api ? wapi.get(`/apis/${f.api}`).then((a) => a.draft.plans) : Promise.resolve([])), [f.api]);
+  const plans = { data: scope.data?.apis.find((a) => a.id === f.api)?.plans || [] };
   // the endpoints of that api called in the slice, the most called first
   const endpoints = useLoad(() => (f.api ? wapi.get(`/analytics/endpoints?${filters.query({ endpoint: null })}`) : Promise.resolve([])), [slug, filters.scope]);
   const endpointOptions = (endpoints.data || []).map((e) => ({ value: e.endpoint, label: e.endpoint }));
@@ -411,6 +416,14 @@ function FilterBar({ fixed = {}, filters, reset, children }) {
           aria-label={tr('filter by application')}
         />
       )}
+      {f.subscription && !fixed.subscription && (
+        <Badge kind="info">
+          <Tr text={'subscription {0}'} args={[f.subscription]} />{' '}
+          <button className="btn xs ghost icon" onClick={() => setParams({ subscription: null, ...reset })} aria-label={tr('every subscription')}>
+            <Icon name="x" size={12} />
+          </button>
+        </Badge>
+      )}
       <Select
         value={f.status}
         onChange={(v) => setParams({ status: v, ...reset })}
@@ -424,9 +437,10 @@ function FilterBar({ fixed = {}, filters, reset, children }) {
 }
 
 // the request log of the observability page, with the filters of the view it comes from
-function logsPath(slug, fixed, filters) {
+function logsPath(slug, fixed, filters, view = 'logs') {
   const q = new URLSearchParams(filters.params);
-  q.set('view', 'logs');
+  if (view) q.set('view', view);
+  else q.delete('view');
   if (fixed.api) q.set('api', fixed.api);
   if (fixed.application) q.set('application', fixed.application);
   for (const k of ['calls_page', 'calls_q', 'tab']) q.delete(k);
@@ -436,7 +450,8 @@ function logsPath(slug, fixed, filters) {
 // dashboards speak the catalogue's vocabulary: apis, plans, applications — not routes.
 // Filters live in the url, so a filtered view is a bookmark; they scope everything below them.
 export function AnalyticsDashboard({ fixed = {} }) {
-  const { wapi, slug } = useWs();
+  const { wapi, slug, isViewer } = useWs();
+  const embedded = Object.values(fixed).some(Boolean);
   const { navigate } = useRouter();
   const filters = useAnalyticsFilters(fixed);
   const state = useLoad(() => wapi.get(`/analytics?${filters.query()}`), [slug, filters.key]);
@@ -447,9 +462,17 @@ export function AnalyticsDashboard({ fixed = {} }) {
         <span className="spacer" />
         <Select value={filters.f.refresh} onChange={(v) => filters.setParams({ refresh: v })} options={REFRESHES} style={{ width: 170 }} aria-label={tr('auto-refresh')} />
         <ReloadButton onReload={state.reload} loading={state.loading} />
-        <button className="btn sm" onClick={() => navigate(logsPath(slug, fixed, filters))}>
-          <Icon name="doc" /> {tr('View the logs')}
-        </button>
+        {embedded && (
+          <button className="btn sm" onClick={() => navigate(logsPath(slug, fixed, filters, null))} title={tr('the same slice, with every filter of observability')}>
+            <Icon name="external" /> {tr('Open in observability')}
+          </button>
+        )}
+        {/* the request log is personal data: not a viewer's */}
+        {!isViewer && (
+          <button className="btn sm" onClick={() => navigate(logsPath(slug, fixed, filters))}>
+            <Icon name="doc" /> {tr('View the logs')}
+          </button>
+        )}
       </FilterBar>
       <Loader state={state}>{(d) => <Dashboard d={d} fixed={fixed} loading={state.loading} />}</Loader>
     </div>
@@ -805,22 +828,31 @@ export function SecurityEvents({ fixed = {} }) {
 
 export function ObservabilityPage() {
   const [params, setParams] = useQuery();
-  const view = ['security', 'logs'].includes(params.get('view')) ? params.get('view') : 'usage';
+  const { isViewer, slug } = useWs();
+  // a viewer reads the usage: the request log and the security events are personal data
+  const view = !isViewer && ['security', 'logs'].includes(params.get('view')) ? params.get('view') : 'usage';
   return (
     <div className="page">
       <PageHead
         title={tr('Observability')}
         sub={tr("Usage of the catalogue, from the ingester's computed path — exhaustive, attributed to apis, plans and applications at ingestion.")}
+        actions={
+          <Link className="btn" to={reportPath(slug, { api: params.get('api'), plan: params.get('plan'), application: params.get('application'), subscription: params.get('subscription') })}>
+            <Icon name="doc" /> {tr('Usage report')}
+          </Link>
+        }
       />
-      <Tabs
-        value={view}
-        onChange={(v) => setParams({ view: v === 'usage' ? null : v })}
-        tabs={[
-          { id: 'usage', label: tr('Usage') },
-          { id: 'logs', label: tr('Logs') },
-          { id: 'security', label: tr('Security') },
-        ]}
-      />
+      {!isViewer && (
+        <Tabs
+          value={view}
+          onChange={(v) => setParams({ view: v === 'usage' ? null : v })}
+          tabs={[
+            { id: 'usage', label: tr('Usage') },
+            { id: 'logs', label: tr('Logs') },
+            { id: 'security', label: tr('Security') },
+          ]}
+        />
+      )}
       {view === 'security' ? <SecurityEvents /> : view === 'logs' ? <RequestLog /> : <AnalyticsDashboard />}
     </div>
   );

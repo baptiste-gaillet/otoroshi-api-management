@@ -15,6 +15,7 @@ import { ApisPage } from './pages/Apis.jsx';
 import { ApiPage } from './pages/api/ApiPage.jsx';
 import { ApplicationsPage, ApplicationPage } from './pages/Applications.jsx';
 import { ObservabilityPage } from './pages/Observability.jsx';
+import { ReportsPage } from './pages/Reports.jsx';
 import { AuditPage } from './pages/Audit.jsx';
 import { NotificationsPage } from './pages/Notifications.jsx';
 import { CatalogPage, TeamPage, WorkspaceSettingsPage } from './pages/WorkspaceSettings.jsx';
@@ -169,8 +170,9 @@ function App() {
   // the administrators and producers of a workspace — a consumer's place is the portal
   const m = /^\/ws\/([^/]+)/.exec(path);
   const wsSlug = m?.[1];
-  const workspaces = (me.workspaces || []).filter((w) => ['admin', 'producer'].includes(w.role));
-  const portals = (me.workspaces || []).filter((w) => !['admin', 'producer'].includes(w.role));
+  // a viewer reads the dashboards and the reports of a workspace in the console
+  const workspaces = (me.workspaces || []).filter((w) => ['admin', 'producer', 'viewer'].includes(w.role));
+  const portals = (me.workspaces || []).filter((w) => !['admin', 'producer', 'viewer'].includes(w.role));
   if (!me.user.is_admin && !workspaces.length && portals.length) return <PortalsOnly user={me.user} portals={portals} onSignedOut={load} />;
   if (!wsSlug && (path === '/' || path === '')) {
     let last = null;
@@ -200,7 +202,8 @@ function App() {
       <Layout>
         <Switch
           routes={[
-            ['/ws/:ws', () => <Home />],
+            ['/ws/:ws', (p) => (workspaces.find((w) => w.slug === p.ws)?.role === 'viewer' ? <Redirect to={`/ws/${p.ws}/observability`} /> : <Home />)],
+            ['/ws/:ws/reports', () => <ReportsPage />],
             ['/ws/:ws/apis', () => <ApisPage />],
             ['/ws/:ws/apis/:api', (p) => <ApiPage id={p.api} tab="overview" />],
             ['/ws/:ws/apis/:api/:tab', (p) => <ApiPage id={p.api} tab={p.tab} />],

@@ -68,7 +68,7 @@ export function initTheme() {
 // ---------------------------------------------------------------- formatting
 
 // dates and numbers in the language of the console (the portal sets the same, see i18n.jsx)
-const locale = () => (language() === 'fr' ? 'fr-FR' : undefined);
+export const locale = () => (language() === 'fr' ? 'fr-FR' : undefined);
 
 export function fmtDate(d) {
   if (!d) return '—';

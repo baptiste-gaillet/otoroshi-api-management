@@ -114,6 +114,7 @@
   "admin": "administrateur",
   "producer": "producteur",
   "consumer": "consommateur",
+  "viewer": "lecteur",
   "month": "mois",
   "year": "an",
   "auto": "automatique",

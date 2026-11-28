@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useRouter } from '../../../shared/router.jsx';
+import { InsightLinks } from '../../insights.jsx';
 import { fmtRelative } from '../../../shared/lib.js';
 import { Badge, Callout, DiffView, Dropdown, Field, Icon, Input, Loader, MenuItem, Modal, StatusBadge, SubTabs, Switch, Tabs, errorMessage, useLoad, useToast } from '../../../shared/ui.jsx';
 import { useWs } from '../../context.jsx';
@@ -201,7 +202,9 @@ function ApiEditor({ api, tab, item, reload }) {
         }
         sub={identity.description}
         actions={
-          operable && (
+          <>
+            <InsightLinks slug={slug} context={{ api: api.id }} />
+            {operable && (
             <>
               <button className="btn" disabled={dirty || !dep.latest_snapshot} onClick={() => setDeploying({ snapshot: dep.latest_snapshot?.id })} title={dirty ? tr('save the draft first') : ''}>
                 <Icon name="rocket" /> {tr('Deploy')}
@@ -210,7 +213,8 @@ function ApiEditor({ api, tab, item, reload }) {
                 <Icon name="upload" /> {tr('Publish')}
               </button>
             </>
-          )
+            )}
+          </>
         }
       />
       <DeploymentBanner
