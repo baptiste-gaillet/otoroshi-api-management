@@ -113,7 +113,7 @@ describe('a viewer', () => {
       '/export',
     ];
     for (const path of refused) expect([path, (await viewer('GET', ws(path))).status]).toEqual([path, 403]);
-    for (const path of ['/settings', '/audit', '/gateway/setup', '/gateway/drift-reports']) expect([path, (await viewer('GET', path)).status]).toEqual([path, 403]);
+    for (const path of ['/settings', '/audit', '/gateway/setup', '/gateway/drift-reports', '/gateway/unmanaged-apis']) expect([path, (await viewer('GET', path)).status]).toEqual([path, 403]);
     // the people of the workspaces one administers: none
     expect((await viewer('GET', '/users')).body).toMatchObject({ items: [], total: 0 });
   });

@@ -377,16 +377,23 @@ r.post('/gateway/drift', async ({ ctx }) => {
 });
 
 // every report of the installation: the gateway is one cluster for all the workspaces
-r.get('/gateway/drift-reports', async ({ ctx }) => {
+// the drift of the workspaces one administers or produces in, and the apis of the gateway no workspace
+// manages: what a producer may adopt. Not for a consumer, nor a viewer
+async function requireGatewayReader(ctx) {
   identity.requireUser(ctx);
+  const mine = await visibleWorkspaces(ctx);
+  if (mine && !mine.length) throw forbidden('the administrators and the producers of a workspace only');
+  return mine;
+}
+
+r.get('/gateway/drift-reports', async ({ ctx }) => {
+  const mine = await requireGatewayReader(ctx);
   const reports = await driftReports(null);
-  if (ctx.user.is_admin) return reports;
-  const mine = (await identity.listWorkspacesFor(ctx.user)).map((w) => w.id);
-  return reports.filter((r) => !r.workspace_id || mine.includes(r.workspace_id));
+  return mine ? reports.filter((r) => !r.workspace_id || mine.includes(r.workspace_id)) : reports;
 });
 
 r.get('/gateway/unmanaged-apis', async ({ ctx }) => {
-  identity.requireUser(ctx);
+  await requireGatewayReader(ctx);
   return unmanagedApis();
 });
 
