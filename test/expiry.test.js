@@ -101,7 +101,8 @@ describe('the end of a subscription', () => {
   test('the workers expire what is due', async () => {
     await call('POST', `/subscriptions/${state.sub}/ending`, { at: new Date(Date.now() + 1500).toISOString() });
     await Bun.sleep(2000);
-    expect(await expirySweep()).toBeGreaterThanOrEqual(1);
+    // the product of the stack sweeps the same database, every minute: it may have been first
+    await expirySweep();
     const sub = await call('GET', `/subscriptions/${state.sub}`);
     expect(sub.status).toBe('expired');
     expect(sub.dates.expired_at).toBeTruthy();
