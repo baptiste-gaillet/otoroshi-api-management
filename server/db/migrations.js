@@ -936,4 +936,13 @@ create index call_rollups_hourly on call_rollups (hour) where date_trunc('day', 
 create index ai_rollups_hourly on ai_rollups (hour) where date_trunc('day', hour at time zone 'UTC') <> (hour at time zone 'UTC');
 `,
   },
+  {
+    version: '0006_rollups_rate_limited',
+    sql: `
+-- the calls the gateway refused for their quota (429), kept apart in the rollups: the usage billed
+-- counts the calls served — not a 5xx, not a 429 — and the reports count them the same way. Zero in
+-- the rollups made before
+alter table call_rollups add column rate_limited bigint not null default 0;
+`,
+  },
 ];

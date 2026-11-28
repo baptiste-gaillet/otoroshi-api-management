@@ -445,6 +445,21 @@ export async function callsByApi(workspaceId, days = 30) {
   return new Map(rows.map((r) => [r.api_id, r.calls]));
 }
 
+// what the dashboards and the reports are filtered on, by name: the apis and their plans (as the
+// draft names them), the applications and their teams, the teams
+export async function scope(workspaceId) {
+  const [apis, apps, teams] = await Promise.all([
+    db`select id, name, version, draft->'plans' as plans from apis where workspace_id = ${workspaceId} order by name, version`,
+    db`select id, name, team_id from applications where workspace_id = ${workspaceId} order by name`,
+    db`select id, name, personal from teams where workspace_id = ${workspaceId} order by personal, name`,
+  ]);
+  return {
+    apis: apis.map((a) => ({ id: a.id, name: a.name, version: a.version, plans: (a.plans || []).map((p) => ({ id: p.id, name: p.name })) })),
+    applications: apps.map((a) => ({ id: a.id, name: a.name, team_id: a.team_id })),
+    teams: teams.map((t) => ({ id: t.id, name: t.name, personal: t.personal })),
+  };
+}
+
 export async function ingestStats() {
   const [c] = await adb`select count(*)::int as calls, max(at) as last_at, min(at) as oldest_at from calls`;
   const [r] = await adb`select count(*)::int as raw, min(at) as raw_oldest_at from raw_events`;

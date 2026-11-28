@@ -228,8 +228,12 @@ export async function deleteWorkspace(ctx, ws) {
   await audit(ctx, { action: 'workspace.delete', workspaceId: null, entityKind: 'workspace', entityId: ws.id, summary: `workspace ${ws.name} deleted` });
 }
 
+// the roles of a member of a workspace: admin, producer and viewer in the console — a viewer reads the
+// dashboards and the reports, nothing else —, consumer on the portal
+export const MEMBER_ROLES = ['admin', 'producer', 'viewer', 'consumer'];
+
 export async function addMember(workspaceId, userId, role) {
-  if (!['admin', 'producer', 'consumer'].includes(role)) throw badRequest('role must be admin, producer or consumer');
+  if (!MEMBER_ROLES.includes(role)) throw badRequest(`role must be one of ${MEMBER_ROLES.join(', ')}`);
   await db`insert into workspace_members (workspace_id, user_id, role) values (${workspaceId}, ${userId}, ${role})
     on conflict (workspace_id, user_id) do update set role = excluded.role`;
 }

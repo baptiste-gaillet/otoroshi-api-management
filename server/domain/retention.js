@@ -42,15 +42,15 @@ export function percentile(histogram, q) {
 
 async function rollCalls(tx, from, to) {
   await tx`insert into call_rollups (hour, workspace_id, api_id, plan_id, subscription_id, application_id, method, path, status_class,
-      calls, errors, duration_sum, overhead_sum, bytes_in, bytes_out, durations)
+      calls, errors, rate_limited, duration_sum, overhead_sum, bytes_in, bytes_out, durations)
     select hour, workspace_id, api_id, plan_id, subscription_id, application_id, method, path, status_class,
-      sum(n), sum(e), sum(ds), sum(os), sum(bi), sum(bo), jsonb_object_agg(b::text, n)
+      sum(n), sum(e), sum(rl), sum(ds), sum(os), sum(bi), sum(bo), jsonb_object_agg(b::text, n)
     from (
       select date_trunc('hour', at) as hour, coalesce(workspace_id, '') as workspace_id, coalesce(api_id, '') as api_id,
         coalesce(plan_id, '') as plan_id, coalesce(subscription_id, '') as subscription_id, coalesce(application_id, '') as application_id,
         coalesce(method, '') as method, coalesce(path_template, path, '') as path, coalesce(status / 100 * 100, 0) as status_class,
         width_bucket(coalesce(duration_ms, 0), ${BOUNDS}::int[]) as b,
-        count(*) as n, count(*) filter (where status >= 400 or err) as e,
+        count(*) as n, count(*) filter (where status >= 400 or err) as e, count(*) filter (where status = 429) as rl,
         coalesce(sum(duration_ms), 0) as ds, coalesce(sum(overhead_ms), 0) as os, coalesce(sum(bytes_in), 0) as bi, coalesce(sum(bytes_out), 0) as bo
       from calls where id > ${from} and id <= ${to}
       group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
@@ -59,6 +59,7 @@ async function rollCalls(tx, from, to) {
     on conflict (hour, workspace_id, api_id, plan_id, subscription_id, application_id, method, path, status_class) do update set
       calls = call_rollups.calls + excluded.calls,
       errors = call_rollups.errors + excluded.errors,
+      rate_limited = call_rollups.rate_limited + excluded.rate_limited,
       duration_sum = call_rollups.duration_sum + excluded.duration_sum,
       overhead_sum = call_rollups.overhead_sum + excluded.overhead_sum,
       bytes_in = call_rollups.bytes_in + excluded.bytes_in,
@@ -184,7 +185,7 @@ async function compactDay(day) {
       await tx`create temp table compacted_calls on commit drop as
         select s.*, coalesce(h.durations, '{}'::jsonb) as durations from (
           select workspace_id, api_id, plan_id, subscription_id, application_id, method, path, status_class,
-            sum(calls) as calls, sum(errors) as errors, sum(duration_sum) as duration_sum, sum(overhead_sum) as overhead_sum,
+            sum(calls) as calls, sum(errors) as errors, sum(rate_limited) as rate_limited, sum(duration_sum) as duration_sum, sum(overhead_sum) as overhead_sum,
             sum(bytes_in) as bytes_in, sum(bytes_out) as bytes_out
           from call_rollups where hour >= ${day} and hour < ${next}
           group by workspace_id, api_id, plan_id, subscription_id, application_id, method, path, status_class
@@ -198,9 +199,9 @@ async function compactDay(day) {
       const gone = await tx`delete from call_rollups where hour >= ${day} and hour < ${next}`;
       const [{ n }] = await tx`with ins as (
           insert into call_rollups (hour, workspace_id, api_id, plan_id, subscription_id, application_id, method, path, status_class,
-            calls, errors, duration_sum, overhead_sum, bytes_in, bytes_out, durations)
+            calls, errors, rate_limited, duration_sum, overhead_sum, bytes_in, bytes_out, durations)
           select ${day}, workspace_id, api_id, plan_id, subscription_id, application_id, method, path, status_class,
-            calls, errors, duration_sum, overhead_sum, bytes_in, bytes_out, durations from compacted_calls returning 1
+            calls, errors, rate_limited, duration_sum, overhead_sum, bytes_in, bytes_out, durations from compacted_calls returning 1
         ) select count(*)::int as n from ins`;
       out.before += gone.count;
       out.after += n;

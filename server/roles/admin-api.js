@@ -46,6 +46,7 @@ import * as dictionaries from '../domain/dictionaries.js';
 import * as sharedResources from '../domain/resources.js';
 import { deleteUser, isBootstrapAdmin } from '../domain/people.js';
 import { usageOf } from '../payments/usage.js';
+import * as reports from '../domain/reports.js';
 
 const r = new Router();
 
@@ -55,6 +56,10 @@ async function visibleWorkspaces(ctx) {
   if (ctx.user?.is_admin) return null;
   return (await identity.listWorkspacesFor(ctx.user)).filter((w) => ['admin', 'producer'].includes(w.role)).map((w) => w.id);
 }
+
+// a viewer reads the dashboards and the reports of a workspace, and nothing else: the routes it may
+// call name it, every other one refuses it
+const VIEW = ['admin', 'producer', 'viewer'];
 
 async function ws(ctx, params, roles = ['admin', 'producer']) {
   const c = await identity.workspaceContext(ctx, params.ws);
@@ -1277,7 +1282,7 @@ r.post('/workspaces/:ws/subscriptions/:sub/credentials/:cred/rotate', async ({ c
 // ---------------------------------------------------------------- observability, audit, drift, search
 
 r.get('/workspaces/:ws/analytics', async ({ ctx, params, query }) => {
-  const c = await ws(ctx, params);
+  const c = await ws(ctx, params, VIEW);
   return analytics.overview({
     workspaceId: c.workspace.id,
     apiId: query.get('api'),
@@ -1293,7 +1298,7 @@ r.get('/workspaces/:ws/analytics', async ({ ctx, params, query }) => {
 
 // the endpoints called in a range, what the dashboards are filtered on: a method and a templated path
 r.get('/workspaces/:ws/analytics/endpoints', async ({ ctx, params, query }) => {
-  const c = await ws(ctx, params);
+  const c = await ws(ctx, params, VIEW);
   return analytics.endpoints({
     workspaceId: c.workspace.id,
     apiId: query.get('api'),
@@ -1303,6 +1308,44 @@ r.get('/workspaces/:ws/analytics/endpoints', async ({ ctx, params, query }) => {
     status: query.get('status'),
     from: query.get('from'),
     to: query.get('to'),
+  });
+});
+
+// what the dashboards and the reports are filtered on: the apis and their plans, the applications,
+// the teams — names only, what a viewer may read
+r.get('/workspaces/:ws/analytics/scope', async ({ ctx, params }) => {
+  const c = await ws(ctx, params, VIEW);
+  return analytics.scope(c.workspace.id);
+});
+
+// a usage report: the calls of a period grouped, split, compared, with what the usage pricing counts;
+// as json, or as a spreadsheet (format=xlsx) or csv (format=csv) to download
+r.get('/workspaces/:ws/reports/usage', async ({ ctx, params, query }) => {
+  const c = await ws(ctx, params, VIEW);
+  const flag = (k) => ['true', '1', 'yes'].includes(String(query.get(k) || '').toLowerCase());
+  const report = await reports.usageReport({
+    workspaceId: c.workspace.id,
+    range: reports.reportRange({ period: query.get('period'), from: query.get('from'), to: query.get('to') }),
+    by: query.get('by') || 'api',
+    split: query.get('split') || 'none',
+    compare: flag('compare'),
+    apiId: query.get('api'),
+    planId: query.get('plan'),
+    applicationId: query.get('application'),
+    teamId: query.get('team'),
+    subscriptionId: query.get('subscription'),
+  });
+  const format = query.get('format') || 'json';
+  if (format === 'json') return report;
+  if (!['xlsx', 'csv'].includes(format)) throw badRequest('format: json, xlsx or csv');
+  const name = `usage-${c.workspace.slug}-by-${report.by}-${report.period.from.slice(0, 10)}-${report.period.to.slice(0, 10)}.${format}`;
+  const body = format === 'csv' ? '\uFEFF' + reports.csv(report) : reports.spreadsheet(report, { workspace: c.workspace.name, by: ctx.user?.email });
+  return new Response(body, {
+    headers: {
+      'content-type': format === 'csv' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'content-disposition': `attachment; filename="${name}"`,
+      'cache-control': 'no-store',
+    },
   });
 });
 
@@ -1416,7 +1459,7 @@ r.post('/audit/exporters/:id/test', async ({ ctx, params }) => {
 // the notifications of the person signed in: each reads them, and marks them done, on their own.
 // filter: open (not done, the default) | unread | done | all
 r.get('/workspaces/:ws/notifications', async ({ ctx, params, query }) => {
-  const c = await ws(ctx, params);
+  const c = await ws(ctx, params, VIEW);
   const filter = ['open', 'unread', 'done', 'all'].includes(query.get('filter')) ? query.get('filter') : 'open';
   const page = await notifications.searchFor(ctx.user, c.workspace.id, 'console', { filter, ...pageParams(query, { defaultLimit: 50 }) });
   return { unread: await notifications.unreadCount(ctx.user, c.workspace.id, 'console'), ...page };
@@ -1424,12 +1467,12 @@ r.get('/workspaces/:ws/notifications', async ({ ctx, params, query }) => {
 const noteIds = (body) => (Array.isArray(body?.ids) ? body.ids.map(String) : null);
 // all of them, or the `ids` given
 r.post('/workspaces/:ws/notifications/read', async ({ ctx, params, body }) => {
-  const c = await ws(ctx, params);
+  const c = await ws(ctx, params, VIEW);
   await notifications.markRead(ctx.user, c.workspace.id, 'console', noteIds(body));
   return { unread: await notifications.unreadCount(ctx.user, c.workspace.id, 'console') };
 });
 r.post('/workspaces/:ws/notifications/done', async ({ ctx, params, body }) => {
-  const c = await ws(ctx, params);
+  const c = await ws(ctx, params, VIEW);
   if (!noteIds(body)) throw badRequest('ids: the notifications to mark done');
   await notifications.markDone(ctx.user, c.workspace.id, 'console', noteIds(body), body.done !== false);
   return { unread: await notifications.unreadCount(ctx.user, c.workspace.id, 'console') };
