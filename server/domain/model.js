@@ -229,6 +229,8 @@ export function defaultDraft({ domain, contextPath } = {}) {
 }
 
 const asArray = (v) => (Array.isArray(v) ? v : []);
+// what an element adopted from the gateway keeps of it (otoroshi/kept.js)
+const keptOn = (x) => (asArray(x.kept).length ? { kept: x.kept } : {});
 
 // fills defaults so that every reader of a draft or a snapshot sees the same shape
 export function normalizeDraft(input = {}) {
@@ -246,6 +248,7 @@ export function normalizeDraft(input = {}) {
       port: parseInt(t.port || (t.tls ? 443 : 80), 10),
       tls: !!t.tls,
       weight: parseInt(t.weight || 1, 10),
+      ...keptOn(t),
     })),
     timeouts: { ...defaultBackend().timeouts, ...(b.timeouts || {}) },
   }));
@@ -262,6 +265,7 @@ export function normalizeDraft(input = {}) {
             include: asArray(p.include),
             exclude: asArray(p.exclude),
             config: p.config || {},
+            ...keptOn(p),
           }
     ),
   }));
@@ -431,6 +435,13 @@ export function validateDraft(draft) {
       if (tp.apiContract && !tp.apiContractId)
         warnings.push({ path: `plans[${i}].threatProtection.apiContractId`, code: 'api_contract_idle', message: `plan "${p.name}": the api contract names no contract — nothing is checked` });
     }
+    // adopted as it was: the product asks for a subscription, this plan did not
+    if (asArray(p.kept).some((k) => k.path?.join('.') === 'access_mode_configuration.subscription_required' && k.gateway !== true))
+      warnings.push({
+        path: `plans[${i}].kept`,
+        code: 'subscription_not_required',
+        message: `plan "${p.name}" serves every valid token or certificate, subscribed or not: kept as it was adopted from the gateway — drop that setting (Settings › Kept from the gateway) to serve the subscribers only`,
+      });
     // the keys of an oauth2-local plan carry no restrictions on the gateway
     if (p.resourceFilter.mode === 'only' && p.auth.kind === 'oauth2-local')
       warnings.push({ path: `plans[${i}].resourceFilter`, code: 'filter_not_enforced', message: `plan "${p.name}" (oauth2-local): the gateway gives the keys of an oauth2-local plan no restrictions — this filter is not enforced` });

@@ -9,7 +9,9 @@ import { normalizeDraft, defaultPlan } from '../domain/model.js';
 import { META, OWNER_MARKER, oto } from './client.js';
 import { open, seal } from '../domain/secrets.js';
 import { recordSharedCredential } from '../domain/subscriptions.js';
+import { API_OWNED, PLAN_OWNED, apiBase, backendBase, planBase, presetBase, routeBase, slotBase, targetBase } from './projection.js';
 import { CORRELATION_PLUGIN, THREAT_PRESET, threatFromPreset, IDENTITY_KINDS, buildOtoroshiApi, buildOtoroshiSubscription, comparableApi, comparableDerived, derivedEntities } from './projection.js';
+import { keep } from './kept.js';
 
 async function saveReport(r) {
   await db`insert into drift_reports (id, workspace_id, entity_kind, entity_id, otoroshi_kind, otoroshi_id, status, diff, checked_at)
@@ -200,7 +202,11 @@ function planFromOtoroshi(p, cas = {}) {
   const kind = p.access_mode_configuration_type || 'keyless';
   const amc = p.access_mode_configuration || {};
   const config = {
-    apikey: { readOnly: !!amc.readOnly, validityDays: amc.validity ? Math.round(amc.validity / 86400000) : null },
+    apikey: {
+      readOnly: !!amc.readOnly,
+      validityDays: amc.validity ? amc.validity / 86400000 : null,
+      ...(amc.rotation?.enabled ? { rotation: { enabled: true, everyHours: amc.rotation.rotationEvery, graceHours: amc.rotation.gracePeriod } } : {}),
+    },
     jwt: { verifier: amc.verifier || '', clientIdPath: amc.client_id_path || 'client_id' },
     mtls: {
       regexSubjectDNs: amc.regex_subject_dns || [],
@@ -210,9 +216,12 @@ function planFromOtoroshi(p, cas = {}) {
     },
     'oauth2-local': { defaultKeyPair: amc.default_key_pair || 'otoroshi-jwt-signing', expiration: amc.expiration || 3600 },
     'oauth2-remote': { verifier: amc.verifier || '', clientIdPath: amc.client_id_path || 'client_id', fetchUser: !!amc.fetch_user, issuer: amc.issuer || '', audiences: amc.audiences || [] },
-    keyless: { expr: amc.expr || '${req.ip}' },
+    keyless: { expr: amc.expr || '${req.ip}', createIfMissing: amc.create_if_missing === true },
   }[kind];
   const q = p.rate_limiting?.strategy?.quota || {};
+  const slots = p.plugins?.plugins || [];
+  const preset = slots.find((x) => x.plugin === THREAT_PRESET && x.enabled !== false);
+  const presetKept = preset ? keep(presetBase(threatFromPreset(preset.config)), preset) : [];
   const MAX = 10000000;
   return defaultPlan({
     id: p.id,
@@ -225,7 +234,9 @@ function planFromOtoroshi(p, cas = {}) {
     quota: { daily: q.daily && q.daily < MAX ? q.daily : null, monthly: q.monthly && q.monthly < MAX ? q.monthly : null },
     flowRef: p.plugins?.flow_ref || null,
     selection: (p.selection || []).map((c) => ({ path: c.path, value: c.value })),
-    ...((preset) => (preset ? { threatProtection: threatFromPreset(preset.config) } : {}))((p.plugins?.plugins || []).find((x) => x.plugin === THREAT_PRESET && x.enabled !== false)),
+    ...(preset ? { threatProtection: threatFromPreset(preset.config) } : {}),
+    // the other plugins of the plan, as they are, the preset at its place among them with what it keeps
+    ...(slots.some((x) => x !== preset) || presetKept.length ? { ownPlugins: slots.map((x) => (x === preset ? { preset: true, ...(presetKept.length ? { kept: presetKept } : {}) } : x)) } : {}),
     counterFailure: p.counter_failure?.mode === 'allow' ? 'allow' : 'deny',
     circuitBreaker: p.circuit_breaker_scope === 'consumer' ? 'subscription' : 'api',
   });
@@ -242,40 +253,85 @@ export async function trustedChains(a) {
   return out;
 }
 
+// the name of an adopted Api in the product, which writes `<name> <version>` on the gateway
+export function adoptedName(a) {
+  const suffix = ` ${a.version || ''}`;
+  return a.version && a.name.endsWith(suffix) && a.name.length > suffix.length ? a.name.slice(0, -suffix.length) : a.name;
+}
+
+const withKeptOf = (element, product, gateway, owned) => {
+  const kept = keep(product, gateway, owned);
+  return kept.length ? { ...element, kept } : element;
+};
+
 // Converts an Otoroshi Api into a product draft without writing anything to the gateway. The ids
-// are kept, so that the first deployment updates the entity in place instead of duplicating it.
-export function draftFromOtoroshi(a, cas = {}) {
-  return normalizeDraft({
+// are kept, so that the first deployment updates the entity in place instead of duplicating it. What
+// the draft has no field for, or what the product would write otherwise, is kept as it is on the
+// element it belongs to (kept.js): the first deployment writes back what the gateway holds.
+// `api`: what the api is called in the product.
+export function draftFromOtoroshi(a, cas = {}, api = {}) {
+  const clients = new Map((a.clients_backend_config || []).map((c) => [c.id, c.client]));
+  const flows = a.flows || [];
+  const backendOf = new Map((a.backends || []).map((b) => [b.id, b]));
+  const draft = normalizeDraft({
     entrypoint: { domain: a.domain, contextPath: a.contextPath || '/' },
-    backends: (a.backends || []).map((b) => ({
-      id: b.id,
-      name: b.name,
-      targets: (b.backend?.targets || []).map((t) => ({ hostname: t.hostname, port: t.port, tls: !!t.tls, weight: t.weight || 1 })),
-      root: b.backend?.root || '/',
-      rewrite: !!b.backend?.rewrite,
-      loadBalancing: b.backend?.load_balancing?.type || 'RoundRobin',
-    })),
-    flows: (a.flows || []).map((f) => ({ id: f.id, name: f.name, plugins: f.plugins || [] })),
-    resources: (a.routes || []).map((r) => ({
-      id: r.id,
-      name: r.name || r.id,
-      path: (r.frontend?.domains || ['/'])[0] || '/',
-      methods: r.frontend?.methods || [],
-      exact: !!r.frontend?.exact,
-      stripPath: r.frontend?.strip_path !== false,
-      backendId: r.backend,
-      flowId: r.flow_ref || r.plugin_chain || null,
-      enabled: r.enabled !== false,
-    })),
+    backends: (a.backends || []).map((b) => {
+      const client = clients.get(b.client) || {};
+      return {
+        id: b.id,
+        name: b.name,
+        targets: (b.backend?.targets || []).map((t) => ({ hostname: t.hostname, port: t.port, tls: !!t.tls, weight: t.weight || 1 })),
+        root: b.backend?.root || '/',
+        rewrite: !!b.backend?.rewrite,
+        loadBalancing: b.backend?.load_balancing?.type || 'RoundRobin',
+        retries: client.retries ?? 1,
+        timeouts: { callMs: client.call_timeout ?? 30000, connectionMs: client.connection_timeout ?? 10000, idleMs: client.idle_timeout ?? 60000 },
+      };
+    }),
+    flows: flows.map((f) => ({ id: f.id, name: f.name, plugins: f.plugins || [] })),
+    resources: (a.routes || []).map((r) => {
+      const [path, ...otherPaths] = r.frontend?.domains || ['/'];
+      return {
+        id: r.id,
+        name: r.name || r.id,
+        path: path || '/',
+        ...(otherPaths.length ? { otherPaths } : {}),
+        methods: r.frontend?.methods || [],
+        headers: r.frontend?.headers || {},
+        exact: !!r.frontend?.exact,
+        stripPath: r.frontend?.strip_path !== false,
+        backendId: r.backend,
+        flowId: r.flow_ref || r.plugin_chain || null,
+        enabled: r.enabled !== false,
+      };
+    }),
     plans: (a.plans || []).map((p) => planFromOtoroshi(p, cas)),
-    // adopted without being changed: the request id goes to the backends if the flows already send it
+    // adopted without being changed: the request id goes to the backends of every flow only if every
+    // flow already sends it — the ones that do keep their plugin
     settings: {
       capture: !!a.capture,
       debugFlow: !!a.debug_flow,
       exportReporting: !!a.export_reporting,
-      correlationId: (a.flows || []).some((f) => (f.plugins || []).some((p) => p.plugin === CORRELATION_PLUGIN)),
+      correlationId: flows.length > 0 && flows.every((f) => (f.plugins || []).some((p) => p.plugin === CORRELATION_PLUGIN)),
     },
   });
+  draft.backends = draft.backends.map((b) => {
+    const held = backendOf.get(b.id);
+    const { targets = [], client, ...backend } = held.backend || {};
+    return {
+      ...withKeptOf(b, backendBase(b), { name: held.name, backend, client: clients.get(held.client) || backendBase(b).client }),
+      targets: b.targets.map((t, i) => withKeptOf(t, targetBase(t, i), targets[i])),
+    };
+  });
+  draft.flows = draft.flows.map((f, i) => ({ ...f, plugins: f.plugins.map((p, j) => withKeptOf(p, slotBase(p), flows[i].plugins[j])) }));
+  draft.resources = draft.resources.map((r, i) => {
+    const { plugin_chain, ...held } = a.routes[i];
+    return withKeptOf(r, routeBase(r), { ...held, flow_ref: held.flow_ref || plugin_chain || '' });
+  });
+  const projected = { ...draft, __apiId: a.id };
+  draft.plans = draft.plans.map((p, i) => withKeptOf(p, planBase(p, projected), a.plans[i], PLAN_OWNED));
+  const identity = { id: a.id, name: adoptedName(a), version: a.version || '1.0.0', description: a.description || '', tags: a.tags || [], ...api };
+  return withKeptOf(draft, apiBase(identity, draft), a, API_OWNED);
 }
 
 // Adopt mode, second half: the subscriptions of an adopted Api and their keys become the product's,

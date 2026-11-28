@@ -14,10 +14,15 @@ shows it readably, and lets you repair it — or take over what already runs.
 Every `APIM_DRIFT_INTERVAL_MS` (one minute by default), and on demand, the product compares what
 should run with what the gateway holds:
 
-- **APIs**: the `Api` entity computed from the deployed snapshot against the actual one — name,
-  domain, context path, state, the ownership marker, the snapshot id, and every route (path,
-  methods, matching, backend, flow), backend (targets, root), flow (plugins and their configuration)
-  and plan (status, kind, rate limits, restrictions).
+- **APIs**: the `Api` entity computed from the deployed snapshot against the actual one — every
+  field the product writes: its name, domain, context path, state, location, the ownership marker,
+  the snapshot id and its other settings (groups, metadata, visibility, documentation…); every route
+  (paths, methods, matching, headers, query, cookies, backend, flow), backend (targets and their TLS,
+  weight, protocol, predicate; root, rewrite, load balancing, health check, the settings of its
+  client), flow (plugins, their configuration, their index and listeners) and plan (status, kind,
+  rate limits, restrictions, plugins, and the rest of its configuration). Absent and empty read the
+  same. The [deployment preview](#repairing) compares the same fields: a deployment changes nothing
+  it does not announce.
 - **Subscriptions**: the `ApiSubscription` (status, plan, API) and each active key (present,
   enabled, `apiRef.plan`, secret); for a subscription that shares the key of its application, that
   key too (present, enabled, secret) and the sharing itself.
@@ -68,6 +73,21 @@ curl -X POST http://localhost:9000/api/workspaces/default/adopt \
   -d '{"otoroshi_api_id": "api_4b28c494-…"}'
 ```
 
+**Nothing is overwritten.** What the gateway holds and the product has no field for — the mTLS of
+a target, a health check, the settings of a client, the headers a route matches, the other plugins
+of a plan, its restrictions, another throttling strategy, the groups and metadata of the `Api`… —,
+or what the product would write otherwise, is **kept** in the draft as the gateway had it, on the
+element it belongs to, and written back by each deployment. The first deployment announces no change
+but the marks of the product, and makes none.
+
+A kept setting holds until you edit, in the product, what it replaces: change the timeout of a
+backend, and the product's timeout goes; its other settings stay. **Settings › Kept from the
+gateway**, on the page of the API, lists them all — searched, paged — with what each replaces; drop
+one to let the product decide. The id of the `Api`, where it is, whether it serves and the marks of
+the product are never kept: the `Api` lands in the default location of Otoroshi. A jwt, mtls or
+oauth2-remote plan that did not ask for a subscription keeps not asking, and the validation says so
+until you drop that setting. An `Api` deprecated on the gateway is deprecated in the product.
+
 Its **subscriptions and their keys** are taken over too, as they are. Each owner on the gateway — its
 `owner_ref`, and the client id on token and certificate plans — becomes an application of the
 product (or the one its keys already name with `id_ref`), in the team of the API or the one given
@@ -75,7 +95,8 @@ product (or the one its keys already name with `id_ref`), in the team of the API
 id, active or suspended; each key a credential with the same client id and secret. A subscription
 that shares a credential of its owner keeps sharing it: the credential becomes its application's,
 which calls every API with [one key](./projection.mdx#one-key-for-every-api) from then on. The first
-deployment updates them in place: the consumers keep calling with the keys they have. Adopt the API
+deployment updates them in place: the consumers keep calling with the keys they have, and each
+subscription keeps its name, description, tags, metadata and dates on the gateway. Adopt the API
 alone with `"subscriptions": false`. The trusted CAs of an mtls plan are read from the certificates
 it names; the selection, the counter failure strategy, the circuit breaker, the issuer and the
 audiences of the plans come with them.

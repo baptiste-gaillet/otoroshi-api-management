@@ -11,6 +11,7 @@ import { CodeEditor, CodeView } from '../../../shared/code-editor.jsx';
 import { PluginForm, formFields } from './PluginForm.jsx';
 import { ListToolbar, Pager, useLocalPaging } from '../../../shared/lists.jsx';
 import { tr, Tr } from '../../../shared/i18n.jsx';
+import { KeptFromGateway } from './Kept.jsx';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const rid = (p) => `${p}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
@@ -969,6 +970,8 @@ export function SettingsTab({ api, draft, setDraft, identity, setIdent, readOnly
           </Setting>
         </div>
       </div>
+
+      <KeptFromGateway draft={draft} setDraft={setDraft} readOnly={readOnly} />
 
       {!readOnly && (
         <div className="card">

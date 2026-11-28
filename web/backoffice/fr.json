@@ -2123,5 +2123,17 @@
   "Behind": "En retard",
   "Last delivery": "Dernier envoi",
   "Last error": "Dernière erreur",
-  "every action": "chaque action"
+  "every action": "chaque action",
+  "Kept from the gateway": "Gardé de la gateway",
+  "This API was adopted. What the gateway held and the product has no field for, or would write otherwise, is kept as it was and written back by each deployment. A setting holds until you edit what it replaces in the product; drop it to let the product decide.": "Cette API a été adoptée. Ce que la gateway portait et que le produit ne sait pas décrire, ou écrirait autrement, est gardé tel quel et réécrit à chaque déploiement. Un réglage tient tant que vous ne modifiez pas dans le produit ce qu'il remplace ; retirez-le pour laisser le produit décider.",
+  "search elements, settings, values": "chercher un élément, un réglage, une valeur",
+  "Element": "Élément",
+  "Setting": "Réglage",
+  "Kept": "Gardé",
+  "Instead of": "À la place de",
+  "Drop": "Retirer",
+  "resource": "ressource",
+  "backend": "backend",
+  "target": "cible",
+  "plugin": "plugin"
 }

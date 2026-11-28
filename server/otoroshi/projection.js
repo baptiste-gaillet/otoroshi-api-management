@@ -6,6 +6,7 @@
 import { normalizeDraft } from '../domain/model.js';
 import { certificateKey, readCertificate } from '../domain/pki.js';
 import { DERIVED_PATHS, META, OWNER_MARKER } from './client.js';
+import { withKept } from './kept.js';
 
 const MAX = 10000000; // what Otoroshi uses as "no limit" in a quota
 const DAY = 86400000;
@@ -15,36 +16,33 @@ function contextPath(cp) {
   return cp.endsWith('/') ? cp.slice(0, -1) : cp;
 }
 
-function backendJson(b) {
+// each element as the product writes it, before what it keeps from the gateway (kept.js): adopting
+// compares these to what the gateway holds
+export function targetBase(t, i) {
   return {
-    id: b.id,
+    id: `target_${i + 1}`,
+    hostname: t.hostname,
+    port: t.port,
+    tls: t.tls,
+    weight: t.weight || 1,
+    backup: false,
+    predicate: { type: 'AlwaysMatch' },
+    protocol: 'HTTP/1.1',
+    ip_address: null,
+    tls_config: { certs: [], trusted_certs: [], enabled: false, loose: false, trust_all: false },
+  };
+}
+
+// a backend without its targets, with the settings of its client
+export function backendBase(b) {
+  return {
     name: b.name,
     backend: {
-      targets: b.targets.map((t, i) => ({
-        id: `target_${i + 1}`,
-        hostname: t.hostname,
-        port: t.port,
-        tls: t.tls,
-        weight: t.weight || 1,
-        backup: false,
-        predicate: { type: 'AlwaysMatch' },
-        protocol: 'HTTP/1.1',
-        ip_address: null,
-        tls_config: { certs: [], trusted_certs: [], enabled: false, loose: false, trust_all: false },
-      })),
       root: b.root || '/',
       rewrite: !!b.rewrite,
       load_balancing: { type: b.loadBalancing || 'RoundRobin' },
       health_check: null,
     },
-    client: `client_${b.id}`,
-  };
-}
-
-function clientJson(b) {
-  return {
-    id: `client_${b.id}`,
-    name: `client of ${b.name}`,
     client: {
       retries: b.retries ?? 1,
       max_errors: 20,
@@ -63,6 +61,15 @@ function clientJson(b) {
   };
 }
 
+function backendJson(b) {
+  const { name, backend } = withKept(backendBase(b), b.kept);
+  return { id: b.id, name, backend: { targets: b.targets.map((t, i) => withKept(targetBase(t, i), t.kept)), ...backend }, client: `client_${b.id}` };
+}
+
+function clientJson(b) {
+  return { id: `client_${b.id}`, name: `client of ${b.name}`, client: withKept(backendBase(b), b.kept).client };
+}
+
 // a policy group reference is expanded inline, from the version the snapshot froze
 function expandGroups(plugins, groups = {}) {
   return plugins.flatMap((p) => {
@@ -77,32 +84,37 @@ function expandGroups(plugins, groups = {}) {
 // (Otoroshi-Request-Id) and the request log keeps — a request followed beyond the gateway
 export const CORRELATION_PLUGIN = 'cp:otoroshi.next.plugins.OtoroshiHeadersIn';
 
-function flowJson(f, groups, { correlationId = true } = {}) {
-  const plugins = expandGroups(f.plugins, groups);
-  if (correlationId && !plugins.some((p) => p.plugin === CORRELATION_PLUGIN)) plugins.push({ plugin: CORRELATION_PLUGIN, enabled: true, include: [], exclude: [], config: {} });
+export function slotBase(p) {
   return {
-    id: f.id,
-    name: f.name,
-    plugins: plugins.map((p) => ({
-      enabled: p.enabled !== false,
-      debug: false,
-      plugin: p.plugin,
-      include: p.include || [],
-      exclude: p.exclude || [],
-      config: p.config || {},
-      bound_listeners: [],
-    })),
+    enabled: p.enabled !== false,
+    debug: false,
+    plugin: p.plugin,
+    include: p.include || [],
+    exclude: p.exclude || [],
+    config: p.config || {},
+    bound_listeners: [],
   };
 }
 
-function routeJson(r) {
+function flowJson(f, groups, { correlationId = true } = {}) {
+  const plugins = expandGroups(f.plugins, groups);
+  if (correlationId && !plugins.some((p) => p.plugin === CORRELATION_PLUGIN)) plugins.push({ plugin: CORRELATION_PLUGIN, enabled: true, include: [], exclude: [], config: {} });
+  return { id: f.id, name: f.name, plugins: plugins.map((p) => withKept(slotBase(p), p.kept)) };
+}
+
+const routeJson = (r) => withKept(routeBase(r), r.kept);
+
+// the paths of a resource: its own, and the others a route adopted from the gateway answers too
+const pathsOf = (r) => [r.path || '/', ...(r.otherPaths || [])];
+
+export function routeBase(r) {
   return {
     id: r.id,
     enabled: r.enabled !== false,
     name: r.name,
     frontend: {
       // relative to the api domain + context path
-      domains: [r.path || '/'],
+      domains: pathsOf(r),
       strip_path: r.stripPath !== false,
       exact: !!r.exact,
       headers: r.headers || {},
@@ -134,9 +146,11 @@ export function restrictionsFor(plan, draft) {
   for (const rid of plan.resourceFilter.resources) {
     const r = draft.resources.find((x) => x.id === rid);
     if (!r) continue;
-    const path = restrictionPath(`${cp}${r.path === '/' ? '' : r.path}`, r.exact);
     const methods = r.methods?.length ? r.methods : ['*'];
-    methods.forEach((m) => allowed.push({ method: m, path, authorized_entity: null }));
+    for (const p of pathsOf(r)) {
+      const path = restrictionPath(`${cp}${p === '/' ? '' : p}`, r.exact);
+      methods.forEach((m) => allowed.push({ method: m, path, authorized_entity: null }));
+    }
   }
   // allowLast=false: the allowed list is checked first, every other path falls on the forbidden
   // one (403). With allowLast=true Otoroshi never reads the allowed list.
@@ -224,7 +238,12 @@ function accessModeConfiguration(plan, draft) {
   }
 }
 
-export function planJson(plan, draft) {
+// what of a plan is never kept from the gateway: what it is, and what the draft says by itself
+export const PLAN_OWNED = [['id'], ['access_mode_configuration_type'], ['plugins', 'plugins'], ['metadata', 'apim_unit'], ['access_mode_configuration', 'trusted_ca_refs']];
+
+export const planJson = (plan, draft) => withKept(planBase(plan, draft), plan.kept, PLAN_OWNED);
+
+export function planBase(plan, draft) {
   return {
     id: plan.id,
     name: plan.name,
@@ -308,8 +327,13 @@ export function threatFromPreset(c = {}) {
 }
 
 // the plugins of a plan: the flow it references, extended by the threat protection it carries
+// — and, on an adopted plan, the plugins it had of its own, the preset at its place among them
+export const presetBase = (tp) => ({ plugin: THREAT_PRESET, enabled: true, debug: false, include: [], exclude: [], config: threatPresetConfig(tp) });
+
 function planPlugins(plan) {
-  const slots = plan.threatProtection?.enabled ? [{ plugin: THREAT_PRESET, enabled: true, debug: false, include: [], exclude: [], config: threatPresetConfig(plan.threatProtection) }] : [];
+  const preset = plan.threatProtection?.enabled ? [presetBase(plan.threatProtection)] : [];
+  const own = plan.ownPlugins || [];
+  const slots = own.some((p) => p.preset) ? own.flatMap((p) => (p.preset ? preset.map((x) => withKept(x, p.kept, [['plugin']])) : [p])) : [...own, ...preset];
   if (!plan.flowRef && !slots.length) return null;
   return { plugins: slots, overrides: false, flow_ref: plan.flowRef || null };
 }
@@ -555,6 +579,26 @@ export function buildOtoroshiApi(snapshot, { snapshotId, snapshotNumber, lifecyc
   const draft = withResources(normalizeDraft(snapshot.draft), snapshot.sharedResources);
   draft.__apiId = api.id;
   return {
+    ...withKept(apiBase(api, draft, { snapshotId, snapshotNumber, lifecycle }), draft.kept, API_OWNED),
+    plans: draft.plans.map((p) => planJson(p, draft)),
+    routes: draft.resources.map(routeJson),
+    backends: draft.backends.map(backendJson),
+    flows: draft.flows.map((f) => flowJson(f, snapshot.policyGroups, { correlationId: draft.settings.correlationId !== false })),
+    clients_backend_config: draft.backends.map(clientJson),
+  };
+}
+
+// what of an Api is never kept from the gateway: its id, where it is, whether it serves, the marks of
+// the product, what the gateway keeps by itself
+export const API_OWNED = [
+  ...['id', 'kind', '_loc', 'state', 'enabled', 'domain', 'contextPath', 'deployments', 'routes', 'backends', 'flows', 'plans', 'clients_backend_config'].map((k) => [k]),
+  ...[...[META.createdBy, META.api, META.workspace, META.snapshot, META.snapshotNumber], 'updated_at'].map((k) => ['metadata', k]),
+  ['testing', 'headerValue'],
+];
+
+// the Api without its routes, backends, flows and plans
+export function apiBase(api, draft, { snapshotId, snapshotNumber, lifecycle } = {}) {
+  return {
     _loc: { tenant: 'default', teams: ['default'] }, // never an otoroshi tenant
     kind: 'Api',
     id: api.id,
@@ -582,11 +626,6 @@ export function buildOtoroshiApi(snapshot, { snapshotId, snapshotNumber, lifecyc
     state: lifecycle === 'deprecated' ? 'deprecated' : 'published',
     enabled: true,
     blueprint: 'REST',
-    plans: draft.plans.map((p) => planJson(p, draft)),
-    routes: draft.resources.map(routeJson),
-    backends: draft.backends.map(backendJson),
-    flows: draft.flows.map((f) => flowJson(f, snapshot.policyGroups, { correlationId: draft.settings.correlationId !== false })),
-    clients_backend_config: draft.backends.map(clientJson),
     // the documentation stays in the product, even though Otoroshi has ApiDocumentation
     documentation: null,
     testing: { enabled: false, headerKey: 'X-OTOROSHI-TESTING' },
@@ -642,17 +681,80 @@ export function buildOtoroshiSubscription(sub, { application }) {
   };
 }
 
-// what we compare to detect drift on an Api: the fields the product owns
+// nothing said and empty read the same on the gateway: both left out
+function said(v) {
+  if (Array.isArray(v)) return v.length ? v.map((x) => said(x) ?? null) : undefined;
+  if (v === null || v === undefined || v === '') return undefined;
+  if (typeof v !== 'object') return v;
+  const out = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, said(x)]).filter(([, x]) => x !== undefined));
+  return Object.keys(out).length ? out : undefined;
+}
+
+function without(doc, paths) {
+  const out = structuredClone(doc);
+  for (const path of paths) {
+    const node = path.slice(0, -1).reduce((o, k) => o?.[k], out);
+    if (node && typeof node === 'object') delete node[path.at(-1)];
+  }
+  return out;
+}
+
+// the fields of a plan compared on their own, with their defaults
+const COMPARED_OF_PLAN = [
+  ...['id', 'name', 'status', 'access_mode_configuration_type', 'selection', 'counter_failure', 'circuit_breaker_scope'].map((k) => [k]),
+  ['rate_limiting', 'strategy', 'quota'],
+  ['rate_limiting', 'strategy', 'windowDurationMs'],
+  ['plugins', 'plugins'],
+  ['plugins', 'flow_ref'],
+  // a mark of the product
+  ['metadata', 'apim_unit'],
+  ...['subscription_required', 'trusted_ca_refs', 'dn_match', 'issuer', 'audiences', 'validity', 'restrictions'].map((k) => ['access_mode_configuration', k]),
+];
+
+// what we compare to detect drift on an Api, and to announce what a deployment changes: every field
+// the product writes
 export function comparableApi(entity) {
   if (!entity) return null;
   const stripPlugins = (plugins) =>
-    (plugins || []).map((p) => ({ plugin: p.plugin, enabled: p.enabled !== false, include: p.include || [], exclude: p.exclude || [], config: p.config || {} }));
+    (plugins || []).map((p) => ({
+      plugin: p.plugin,
+      enabled: p.enabled !== false,
+      include: p.include || [],
+      exclude: p.exclude || [],
+      config: p.config || {},
+      debug: !!p.debug,
+      bound_listeners: p.bound_listeners || [],
+      plugin_index: said(p.plugin_index) ?? null,
+    }));
+  const clients = new Map((entity.clients_backend_config || []).map((c) => [c.id, c.client]));
+  const marks = API_OWNED.filter(([k]) => k === 'metadata').map(([, k]) => k);
   return {
     name: entity.name,
+    description: entity.description || '',
     domain: entity.domain,
     contextPath: entity.contextPath,
+    location: entity._loc || null,
     state: entity.state,
     enabled: entity.enabled,
+    // what else the product writes of an Api: nothing said and empty are the same
+    settings: said({
+      tags: entity.tags,
+      metadata: Object.fromEntries(Object.entries(entity.metadata || {}).filter(([k]) => !marks.includes(k) && k !== 'created_at')),
+      visibility: entity.visibility,
+      owner: entity.owner,
+      members: entity.members,
+      version: entity.version,
+      versions: entity.versions,
+      debug_flow: !!entity.debug_flow,
+      capture: !!entity.capture,
+      export_reporting: !!entity.export_reporting,
+      groups: entity.groups,
+      blueprint: entity.blueprint,
+      documentation: entity.documentation,
+      testing: { enabled: !!entity.testing?.enabled, headerKey: entity.testing?.headerKey },
+      clients: entity.clients,
+      hooks: entity.hooks,
+    }),
     owner_marker: entity.metadata?.[META.createdBy],
     snapshot: entity.metadata?.[META.snapshot] || null,
     routes: (entity.routes || []).map((r) => ({
@@ -663,6 +765,9 @@ export function comparableApi(entity) {
       methods: r.frontend?.methods || [],
       exact: !!r.frontend?.exact,
       strip_path: r.frontend?.strip_path !== false,
+      headers: r.frontend?.headers || {},
+      query: r.frontend?.query || {},
+      cookies: r.frontend?.cookies || {},
       backend: r.backend,
       flow_ref: r.flow_ref,
     })),
@@ -670,6 +775,13 @@ export function comparableApi(entity) {
       id: b.id,
       targets: (b.backend?.targets || []).map((t) => `${t.tls ? 'https' : 'http'}://${t.hostname}:${t.port}`),
       root: b.backend?.root,
+      rewrite: !!b.backend?.rewrite,
+      load_balancing: b.backend?.load_balancing || { type: 'RoundRobin' },
+      health_check: said(b.backend?.health_check) ?? null,
+      targets_settings: (b.backend?.targets || []).map((t) =>
+        said({ weight: t.weight ?? 1, backup: !!t.backup, protocol: t.protocol || 'HTTP/1.1', ip_address: t.ip_address, predicate: t.predicate || { type: 'AlwaysMatch' }, tls_config: t.tls_config })
+      ),
+      client: said(clients.get(b.client)) ?? null,
     })),
     flows: (entity.flows || []).map((f) => ({ id: f.id, plugins: stripPlugins(f.plugins) })),
     plans: (entity.plans || []).map((p) => ({
@@ -693,6 +805,8 @@ export function comparableApi(entity) {
         : null,
       flow_ref: p.plugins?.flow_ref || null,
       plugins: stripPlugins(p.plugins?.plugins),
+      // the rest of the plan, as it is written
+      settings: said(without(p, COMPARED_OF_PLAN)),
     })),
   };
 }

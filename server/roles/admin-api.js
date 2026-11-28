@@ -23,7 +23,7 @@ import { searchTasks, queueStats, enqueue, dismissTask } from '../domain/tasks.j
 import { oto, gatewaySettings, gatewayPlugins, invalidateGatewaySettings, META } from '../otoroshi/client.js';
 import { threatProtectionCatalog } from '../otoroshi/threats.js';
 import { metricsResponse } from '../metrics/index.js';
-import { runDriftDetection, driftReports, unmanagedApis, draftFromOtoroshi, adoptSubscriptions, trustedChains } from '../otoroshi/drift.js';
+import { runDriftDetection, driftReports, unmanagedApis, adoptedName, draftFromOtoroshi, adoptSubscriptions, trustedChains } from '../otoroshi/drift.js';
 import { buildOtoroshiApi, derivedEntities } from '../otoroshi/projection.js';
 import { exportWorkspace, importWorkspace, apiDocument, applyApiDocument } from '../domain/exchange.js';
 import { gatewayBaseUrl } from './portal-api.js';
@@ -1133,16 +1133,19 @@ r.post('/workspaces/:ws/adopt', async ({ ctx, params, body }) => {
   const entity = await oto.getApi(body.otoroshi_api_id);
   if (!entity) throw notFound('no such api on the gateway');
   if ((await db`select 1 from apis where id = ${entity.id}`).length) throw badRequest('this api is already managed');
+  const name = body.name || adoptedName(entity);
   const created = await apis.createApi(c, c.workspace.id, {
     id: entity.id,
-    name: body.name || entity.name,
+    name,
     version: entity.version || '1.0.0',
     description: entity.description || '',
     team_id: body.team_id || null,
     tags: entity.tags || [],
-    draft: draftFromOtoroshi(entity, await trustedChains(entity)),
+    draft: draftFromOtoroshi(entity, await trustedChains(entity), { name }),
     metadata: { adopted_from: { otoroshi_api_id: entity.id, at: new Date().toISOString(), created_by: entity.metadata?.created_by || null } },
   });
+  // deprecated on the gateway, deprecated in the product: its first deployment does not put it back
+  if (entity.state === 'deprecated') created.lifecycle = (await db`update apis set lifecycle = 'deprecated' where id = ${created.id} returning lifecycle`)[0].lifecycle;
   // its subscriptions and their keys too, unless asked otherwise: the consumers keep calling with them
   let adopted = null;
   if (body.subscriptions !== false) {

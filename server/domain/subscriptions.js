@@ -523,6 +523,16 @@ async function removeFromGateway(sub, existing) {
   await db`update credentials set status = 'revoked', revoked_at = now() where subscription_id = ${sub.id} and status = 'active'`;
 }
 
+// a subscription adopted from the gateway keeps what it had there: its name, its description, its tags,
+// its other metadata, its payment, the dates the product does not know
+function adoptedSubscription(entity, existing, sub) {
+  const known = { processed_at: sub.dates?.processed_at, started_at: sub.dates?.started_at, paused_at: sub.dates?.suspended_at, ending_at: sub.dates?.ending_at, closed_at: sub.dates?.closed_at };
+  const dates = { ...entity.dates };
+  for (const [k, v] of Object.entries(known)) if (!v && existing.dates?.[k]) dates[k] = existing.dates[k];
+  const { updated_at, ...metadata } = existing.metadata || {};
+  return { ...entity, name: existing.name, description: existing.description, tags: existing.tags || [], payment_ref: existing.payment_ref || {}, metadata: { ...metadata, ...entity.metadata }, dates };
+}
+
 registerTaskHandler('sync_subscription', async ({ subscription_id }) => {
   const sub = (await db`select * from subscriptions where id = ${subscription_id}`)[0];
   // gone from the product — its application deleted, its person deleted — before its closing was
@@ -571,7 +581,7 @@ registerTaskHandler('sync_subscription', async ({ subscription_id }) => {
     } else {
       entity.token_refs = existing.token_refs || [];
       entity.dates.created_at = existing.dates?.created_at || entity.dates.created_at;
-      written = await oto.updateSubscription(entity);
+      written = await oto.updateSubscription(sub.request?.adopted ? adoptedSubscription(entity, existing, sub) : entity);
     }
     const tokenRefs = written?.token_refs || entity.token_refs || [];
     if (CREDENTIAL_KINDS.includes(sub.auth_kind)) {

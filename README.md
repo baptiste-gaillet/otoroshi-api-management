@@ -158,7 +158,7 @@ Two PostgreSQL databases: application data, and events + analytics.
 | A subscription is an apikey with `apiRef`, the application an `id_ref`; one key for every API, a shared credential and an alias per subscription | `server/domain/subscriptions.js` |
 | Selective sync: docs, terms, usage statements, pricing never projected | `projection.js` |
 | Async and replayable operations | `server/domain/tasks.js` |
-| Drift detection, adopt mode | `server/otoroshi/drift.js` |
+| Drift detection, adopt mode — what the gateway held, kept in the draft and written back | `server/otoroshi/drift.js`, `kept.js` |
 | The product's own metrics, `GET /api/metrics`: its queue, gateway, drift, ingestion, workers — with their alerts and dashboard | `server/metrics`, `deploy/helm/otoroshi-api-management/files` |
 | Transfer to an equivalent plan, new version = new api | `subscriptions.js`, `apis.js` |
 | Two storage paths, url masking on the raw one | `server/domain/ingest.js` |

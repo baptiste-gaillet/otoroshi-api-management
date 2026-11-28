@@ -69,6 +69,17 @@ The notes of each release: the section of a version is the body of its GitHub re
 
 ### Fixed
 
+- **Adopting an API overwrote what the product has no field for.** Its first deployment reset, without
+  announcing it, the mTLS, weights, protocols and predicates of its targets, the health checks, load
+  balancing and client settings (timeouts, retries, proxy) of its backends, the second paths and the
+  headers, query and cookies its routes match, the index and listeners of its plugins, the
+  restrictions — lifted for every key of the plan —, the other plugins and the rest of the
+  configuration of its plans, its groups, metadata, owner, documentation and testing; its
+  subscriptions lost their name, tags and metadata. They are kept in the draft and written back
+  (**Settings › Kept from the gateway**), the deployment preview and the drift compare every field
+  the product writes, and an adopted name is no longer suffixed twice with its version. An API adopted
+  but not deployed yet: its deployment preview now shows what it would change — delete it and adopt
+  it again. An API already deployed: compare it with the last deployments Otoroshi keeps of it.
 - Instances started at once on an empty database — the replicas of a Kubernetes deployment, at
   their first install — failed their migrations but one, and restarted: they migrate one at a time.
 - The Helm chart and the Kubernetes manifests ran the pods as uid 1000, which the image does not
