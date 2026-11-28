@@ -154,8 +154,11 @@ They speak the catalogue's vocabulary — APIs, plans, applications — not the 
   filters scopes everything below it, and lives in the URL, so a filtered view is a bookmark: the
   timeframe — from the last 5 minutes to the last year, or a custom range — the API, its plan, an
   **endpoint** of the API — a method and a templated path, `GET /books/{id}`, among those called in
-  the range —, the application, the status class (2xx to 5xx); a refresh, and an auto-refresh every 10
-  seconds to 5 minutes. An endpoint filters the calls and the rollups alike: its history goes as far
+  the range —, the application, the status class (2xx to 5xx); a **subscription**, set by the link of a
+  subscription and taken off from the row of filters; a refresh, and an auto-refresh every 10
+  seconds to 5 minutes. The page of an API, a plan, an application and a subscription lead to them
+  filtered on it (**Dashboards**), and to its [usage report](../reports.mdx); an embedded dashboard
+  opens in Observability with its filters (**Open in observability**). An endpoint filters the calls and the rollups alike: its history goes as far
   back as the rollups.
   - **The figures**: calls and the applications that made them, requests per second, errors and
     server errors, latency — average, minimum, maximum, p95 — and the overhead of the gateway, data.
@@ -168,7 +171,9 @@ They speak the catalogue's vocabulary — APIs, plans, applications — not the 
   - **The tops**: APIs by calls, by server errors and by latency; applications by calls and by
     latency; plans; status codes; hosts; endpoints by templated path, and paths as they were called.
   - Every chart has its legend and a table view. **View the logs** opens the request log with the
-    same filters.
+    same filters; **Usage report**, the [report](../reports.mdx) of what they are filtered on. A
+    [viewer](../concepts/roles-and-permissions.mdx) reads these dashboards, not the request log nor
+    the security events.
   A range read from the rollups keeps its counts exact; it has no minimum, no maximum and no
   percentile per bucket, nor the hosts or the paths as they were called — the dashboard says so.
   Reading the request log is recorded in the audit trail: it is personal data.

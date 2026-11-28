@@ -67,8 +67,28 @@ The notes of each release: the section of a version is the body of its GitHub re
   and while the database is down. With 28 alerts and a Grafana dashboard, and in the Helm chart
   `metrics.podMonitor`, `metrics.rules`, `metrics.dashboard` and `secrets.metricsToken`.
 
+- **Usage reports, for the business** (**Reports** in the console): the calls of a period — last
+  month, a quarter, a year, from a day to a day — grouped by API, plan, application, team or
+  subscription, split by month, week or day, compared with the period before (October against
+  September), counted as the usage billing counts them — successful, served, billed — with the prices
+  of the plans and the usage amount per currency; downloaded as a spreadsheet (`.xlsx`: the report,
+  a sheet per month, a sheet that says how it counts) or CSV; in the url, the admin API
+  (`GET …/reports/usage`) and `otoroshi-apim reports usage`. Not an invoice: the quantities and
+  prices an invoice, or an internal chargeback, is checked against.
+- **A viewer of a workspace**, the role of the business: the dashboards of usage and the reports,
+  nothing else — no request log, security event, draft, credential, setting or action; the admin API
+  refuses it everything but these.
+- **From an API, a plan, an application or a subscription**, two links: its dashboards, filtered on
+  it — a subscription too —, and its usage report. The dashboards of Observability lead to the report
+  of what they are filtered on; an embedded dashboard opens in Observability.
+- The rollups keep the calls refused for their quota (429) apart (migration of the analytics database).
+
 ### Fixed
 
+- **The drift reports and the APIs of the gateway no workspace manages** (`GET /api/gateway/drift-reports`,
+  `GET /api/gateway/unmanaged-apis`) answered anyone signed in — a consumer of a portal too, the second
+  one naming the APIs of the gateway the product does not manage and their domains. They are the
+  producers' and the administrators'.
 - **Adopting an API overwrote what the product has no field for.** Its first deployment reset, without
   announcing it, the mTLS, weights, protocols and predicates of its targets, the health checks, load
   balancing and client settings (timeouts, retries, proxy) of its backends, the second paths and the

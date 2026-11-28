@@ -1,7 +1,7 @@
 ---
 sidebar_position: 1.5
 title: Who sees what in the console
-description: The rights of installation administrators, workspace administrators, producers and consumers, screen by screen.
+description: The rights of installation administrators, workspace administrators, producers, viewers and consumers, screen by screen.
 ---
 
 # Who sees what in the console
@@ -16,6 +16,7 @@ A personal API token acts as its owner, with exactly the same rights.
 |---|---|---|
 | **Installation administrator** | the bootstrap administrators (`APIM_BOOTSTRAP_ADMINS`), and the users created as *admin* in Global settings | everywhere: the installation, and every workspace as its administrator |
 | **Workspace administrator** | a member of the workspace with the `admin` role | that workspace |
+| **Viewer** | a member with the `viewer` role | that workspace: the dashboards of usage and the [reports](../reports.mdx), nothing else — for the business |
 | **Producer** | a member with the `producer` role | that workspace; manages what its teams own |
 | **Consumer** | a member with the `consumer` role | the developer portal of the workspace only — the console sends it there |
 
@@ -27,47 +28,50 @@ of its teams. A team has **owners** — the person who creates it is one — and
 
 ✓ allowed · **read** read only · **team** only for what the person's teams own · — no access
 
-| Screen | Consumer | Producer | Workspace admin | Installation admin |
-|---|---|---|---|---|
-| Home of the workspace, search, notifications | — | ✓ | ✓ | ✓ |
-| APIs — list and every tab of an API | — | read | ✓ | ✓ |
-| APIs — edit, documentation, publish, deploy, new version, lifecycle, delete | — | team | ✓ | ✓ |
-| APIs — create, adopt from the gateway | — | ✓ (for its teams) | ✓ | ✓ |
-| Shared policy groups — create, edit, publish | — | ✓ | ✓ | ✓ |
-| Shared policy groups — delete | — | — | ✓ | ✓ |
-| Shared resources — create, edit, publish, upgrade | — | ✓ | ✓ | ✓ |
-| Shared resources — delete | — | — | ✓ | ✓ |
-| Dictionaries — create, edit, refresh, delete | — | ✓ | ✓ | ✓ |
-| Subscriptions — list, open | — | ✓ | ✓ | ✓ |
-| Subscriptions — accept, reject, suspend, resume, close, transfer, metadata | — | team (of the API) | ✓ | ✓ |
-| Credentials of a subscription (the secret) | — | team (of the application) | ✓ | ✓ |
-| Test with the credentials of a subscription | — | team (of the application) | ✓ | ✓ |
-| Applications — list, open | — | ✓ | ✓ | ✓ |
-| Applications — create | — | ✓ | ✓ | ✓ |
-| Applications — edit, rotate a secret, delete | — | team | ✓ | ✓ |
-| Messages — the conversations of the portal, answered, closed, reopened | — | team (the subject routes it) | ✓ | ✓ |
-| Announcements of an API — publish, edit, delete | — | team (of the API) | ✓ | ✓ |
-| Email, webhooks of the workspace | — | — | ✓ | ✓ |
-| Observability, analytics of an API, request log | — | ✓ | ✓ | ✓ |
-| Audit of the workspace | — | ✓ | ✓ | ✓ |
-| Workspace settings — General | — | read | ✓ | ✓ |
-| Developer portal — its design (edit, publish, restore, assets) and its settings | — | read | ✓ | ✓ |
-| Developer portal — allow scripts on the portal (the warning acknowledged) | — | — | ✓ | ✓ |
-| Workspace settings — Members | — | read | ✓ | ✓ |
-| Workspace settings — Teams: create | — | ✓ (becomes owner) | ✓ | ✓ |
-| Workspace settings — Teams: rename, choose members | — | owners of the team | ✓ | ✓ |
-| Workspace settings — Teams: delete | — | — | ✓ | ✓ |
-| Workspace settings — Metadata fields | — | read | ✓ | ✓ |
-| Workspace settings — Payments: the linked Stripe account | — | read | ✓ | ✓ |
-| Workspace settings — Payments: link, unlink, the events, reconcile | — | — | ✓ | ✓ |
-| Workspace settings — Catalogs, Export / import | — | — | ✓ | ✓ |
-| Gateway — status (does it answer), run the detection | — | ✓ | ✓ | ✓ |
-| Gateway — projection queue, drift reports, the counts of the gateway pill | — | its workspaces | its workspaces | all |
-| Gateway — its settings: Connection & events, Ingestion, Setup (the url of the gateway, the data exporter, the volumes of the installation) | — | — | — | ✓ |
-| Gateway — retry or dismiss a task | — | — | — | ✓ |
-| Global settings — API tokens (one's own) | — | ✓ | ✓ | ✓ |
-| Global settings — Workspaces, Users, Authentication, Audit export | — | — | — | ✓ |
-| Create a workspace, delete a workspace | — | — | — | ✓ |
+| Screen | Consumer | Viewer | Producer | Workspace admin | Installation admin |
+|---|---|---|---|---|---|
+| Home of the workspace, search | — | — | ✓ | ✓ | ✓ |
+| Notifications | — | ✓ | ✓ | ✓ | ✓ |
+| APIs — list and every tab of an API | — | — | read | ✓ | ✓ |
+| APIs — edit, documentation, publish, deploy, new version, lifecycle, delete | — | — | team | ✓ | ✓ |
+| APIs — create, adopt from the gateway | — | — | ✓ (for its teams) | ✓ | ✓ |
+| Shared policy groups — create, edit, publish | — | — | ✓ | ✓ | ✓ |
+| Shared policy groups — delete | — | — | — | ✓ | ✓ |
+| Shared resources — create, edit, publish, upgrade | — | — | ✓ | ✓ | ✓ |
+| Shared resources — delete | — | — | — | ✓ | ✓ |
+| Dictionaries — create, edit, refresh, delete | — | — | ✓ | ✓ | ✓ |
+| Subscriptions — list, open | — | — | ✓ | ✓ | ✓ |
+| Subscriptions — accept, reject, suspend, resume, close, transfer, metadata | — | — | team (of the API) | ✓ | ✓ |
+| Credentials of a subscription (the secret) | — | — | team (of the application) | ✓ | ✓ |
+| Test with the credentials of a subscription | — | — | team (of the application) | ✓ | ✓ |
+| Applications — list, open | — | — | ✓ | ✓ | ✓ |
+| Applications — create | — | — | ✓ | ✓ | ✓ |
+| Applications — edit, rotate a secret, delete | — | — | team | ✓ | ✓ |
+| Messages — the conversations of the portal, answered, closed, reopened | — | — | team (the subject routes it) | ✓ | ✓ |
+| Announcements of an API — publish, edit, delete | — | — | team (of the API) | ✓ | ✓ |
+| Email, webhooks of the workspace | — | — | — | ✓ | ✓ |
+| Observability — the dashboards of usage, filtered by API, plan, application, subscription | — | ✓ | ✓ | ✓ | ✓ |
+| [Reports](../reports.mdx) — read, download as a spreadsheet or CSV | — | ✓ | ✓ | ✓ | ✓ |
+| Observability — the request log, the security events, the analytics of an API | — | — | ✓ | ✓ | ✓ |
+| Audit of the workspace | — | — | ✓ | ✓ | ✓ |
+| Workspace settings — General | — | — | read | ✓ | ✓ |
+| Developer portal — its design (edit, publish, restore, assets) and its settings | — | — | read | ✓ | ✓ |
+| Developer portal — allow scripts on the portal (the warning acknowledged) | — | — | — | ✓ | ✓ |
+| Workspace settings — Members | — | — | read | ✓ | ✓ |
+| Workspace settings — Teams: create | — | — | ✓ (becomes owner) | ✓ | ✓ |
+| Workspace settings — Teams: rename, choose members | — | — | owners of the team | ✓ | ✓ |
+| Workspace settings — Teams: delete | — | — | — | ✓ | ✓ |
+| Workspace settings — Metadata fields | — | — | read | ✓ | ✓ |
+| Workspace settings — Payments: the linked Stripe account | — | — | read | ✓ | ✓ |
+| Workspace settings — Payments: link, unlink, the events, reconcile | — | — | — | ✓ | ✓ |
+| Workspace settings — Catalogs, Export / import | — | — | — | ✓ | ✓ |
+| Gateway — status (does it answer), run the detection | — | — | ✓ | ✓ | ✓ |
+| Gateway — projection queue, drift reports, the counts of the gateway pill | — | — | its workspaces | its workspaces | all |
+| Gateway — its settings: Connection & events, Ingestion, Setup (the url of the gateway, the data exporter, the volumes of the installation) | — | — | — | — | ✓ |
+| Gateway — retry or dismiss a task | — | — | — | — | ✓ |
+| Global settings — API tokens (one's own) | ✓ | — | ✓ | ✓ | ✓ |
+| Global settings — Workspaces, Users, Authentication, Audit export | — | — | — | — | ✓ |
+| Create a workspace, delete a workspace | — | — | — | — | ✓ |
 
 ## What is worth knowing
 
@@ -94,6 +98,12 @@ of its teams. A team has **owners** — the person who creates it is one — and
   the dismissal of a task are an installation administrator's too.
 - **The audit trail** of a workspace is open to its producers and administrators. The audit of the
   whole installation is read through the API (`GET /api/audit`), by an installation administrator.
+- **Viewers** are the people of the business who follow the usage of the APIs and prepare their
+  billing: the console shows them **Observability** — the dashboards of usage, which every filter
+  narrows — and **[Reports](../reports.mdx)**, nothing else. The admin API refuses them everything
+  but these and their notifications: no API, draft, subscription, application or credential, no
+  request log nor security event (personal data), no audit, no setting, no action. A personal API
+  token of a viewer has the same rights: what a script needs to fetch the reports.
 - **Consumers** work on the [developer portal](../developer-portal.mdx). What they see there — which
   APIs and plans — is the visibility and the access tags of each API and plan (`user:…`,
   `team:…`, `role:…`), not the roles above.

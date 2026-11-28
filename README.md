@@ -112,6 +112,15 @@ DEV=true APIM_PORT=9001 dist/bin/otoroshi-apim   # the server, with the roles of
 APIM_URL=http://localhost:9000 APIM_TOKEN=apim-admin-token dist/bin/otoroshi-apim apis list default
 ```
 
+## Usage reports, for the business
+
+**Reports** give the usage of the APIs over a period: grouped by API, plan, application, team or
+subscription, split by month, week or day, compared with the period before, counted as the usage
+billing counts it, with the prices of the plans — read in the console, or downloaded as a
+spreadsheet (`.xlsx`) or CSV, from the admin API and `otoroshi-apim reports usage` too. A
+workspace's **viewers** — the business — read the dashboards and the reports, nothing else. The page
+of an API, a plan, an application and a subscription lead to their dashboards and their report.
+
 ## Operating it
 
 `GET /api/metrics` gives the state of the product to Prometheus or to an OpenTelemetry collector: what

@@ -5,6 +5,7 @@
 // Needs the docker stack (mise run up).
 
 import { describe, test, expect, beforeAll, afterAll, setDefaultTimeout } from 'bun:test';
+import { existsSync } from 'node:fs';
 
 setDefaultTimeout(60000);
 
@@ -14,6 +15,8 @@ config.workers.enabled = false;
 config.adminToken = 'viewer-test-token';
 
 const { start } = await import('../server/main.js');
+const CHROMIUM = process.env.CHROMIUM || '/usr/bin/chromium';
+const UI = existsSync(CHROMIUM) && existsSync(new URL('../dist/backoffice/index.html', import.meta.url).pathname);
 
 const RUN = Date.now().toString(36);
 const WS = `viewer-${RUN}`;
@@ -135,5 +138,71 @@ describe('a viewer', () => {
   test('a role the workspace knows: given by an administrator, refused when misspelt', async () => {
     expect((await as('viewer-test-token', 'POST', ws('/members'), { user_id: state.user, role: 'reader' })).status).toBe(400);
     expect((await admin('GET', ws('/members'))).find((m) => m.user_id === state.user || m.id === state.user).role).toBe('viewer');
+  });
+});
+
+describe.skipIf(!UI)('in the console', () => {
+  const session = async (email, password) => {
+    const login = await fetch(`${ROOT}/backoffice/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) });
+    const [name, value] = login.headers.get('set-cookie').split(';')[0].split('=');
+    return { name, value, url: `${ROOT}/backoffice/` };
+  };
+  const open = async (browser, cookie, path) => {
+    const page = await browser.newPage();
+    page.problems = [];
+    page.on('pageerror', (e) => page.problems.push(e.message));
+    // what the console asks the admin api and is refused: a page that calls what it may not
+    page.on('response', (r) => r.status() >= 400 && r.url().includes('/backoffice/api/') && page.problems.push(`${r.status()} ${r.url().split('/backoffice/api')[1]}`));
+    await page.setViewport({ width: 1440, height: 900 });
+    await page.setCookie(cookie);
+    await page.goto(`${ROOT}/backoffice${path}`, { waitUntil: 'networkidle0' });
+    await Bun.sleep(300);
+    return page;
+  };
+  const texts = (page, selector) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.offsetParent !== null).map((e) => e.innerText.trim()), selector);
+
+  test('a viewer: the dashboards and the reports, nothing the admin api refuses it', async () => {
+    const puppeteer = (await import('puppeteer-core')).default;
+    const browser = await puppeteer.launch({ executablePath: CHROMIUM, args: ['--no-sandbox'] });
+    try {
+      const cookie = await session(VIEWER.email, VIEWER.password);
+      const home = await open(browser, cookie, `/ws/${WS}`);
+      // the home of a viewer is the dashboards
+      expect(new URL(home.url()).pathname).toBe(`/backoffice/ws/${WS}/observability`);
+      expect(await texts(home, '.sidebar .navlink')).toEqual(['Observability', 'Reports']);
+      expect(await texts(home, '.tabs [role=tab], .tabs button')).toEqual([]);
+      expect(await texts(home, '.page-head .btn')).toEqual(['Usage report']);
+      expect((await texts(home, 'button')).some((t) => t.includes('View the logs'))).toBe(false);
+      expect(home.problems).toEqual([]);
+      const reports = await open(browser, cookie, `/ws/${WS}/reports?period=last-month&by=plan`);
+      expect(await texts(reports, 'h1')).toEqual(['Reports']);
+      const links = await reports.evaluate(() => [...document.querySelectorAll('.page-head a[download]')].map((a) => a.getAttribute('href')));
+      expect(links).toEqual([`/backoffice/api/workspaces/${WS}/reports/usage?by=plan&split=none&period=last-month&format=csv`, `/backoffice/api/workspaces/${WS}/reports/usage?by=plan&split=none&period=last-month&format=xlsx`]);
+      expect(reports.problems).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a subscription leads to its dashboards, filtered on it, and to its report', async () => {
+    const puppeteer = (await import('puppeteer-core')).default;
+    const browser = await puppeteer.launch({ executablePath: CHROMIUM, args: ['--no-sandbox'] });
+    try {
+      const cookie = await session('admin@otoroshi.io', 'password');
+      const page = await open(browser, cookie, `/ws/${WS}/subscriptions?open=${state.sub}`);
+      const hrefs = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.drawer a.btn')].map((a) => [a.innerText.trim(), a.getAttribute('href')])));
+      expect(hrefs.Dashboards).toBe(`/backoffice/ws/${WS}/observability?api=${state.api}&plan=${state.plan}&application=${state.app}&subscription=${state.sub}`);
+      expect(hrefs['Usage report']).toBe(`/backoffice/ws/${WS}/reports?period=last-month&by=subscription&api=${state.api}&plan=${state.plan}&application=${state.app}&subscription=${state.sub}`);
+      await page.evaluate(() => [...document.querySelectorAll('.drawer a.btn')].find((a) => a.innerText.trim() === 'Dashboards').click());
+      await page.waitForNetworkIdle();
+      await Bun.sleep(300);
+      // the filters of the dashboards are the subscription's, the chip of the subscription among them
+      const filters = await page.evaluate(() => [...document.querySelectorAll('.page select')].slice(0, 4).map((s) => s.options[s.selectedIndex]?.text));
+      expect(filters.slice(1, 3)).toEqual(['Books 1.0.0', expect.any(String)]);
+      expect((await texts(page, '.badge')).some((t) => t.includes(state.sub))).toBe(true);
+      expect(page.problems).toEqual([]);
+    } finally {
+      await browser.close();
+    }
   });
 });

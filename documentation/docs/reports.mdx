@@ -1,0 +1,104 @@
+---
+sidebar_position: 6.8
+title: Usage reports
+description: The usage of the APIs over a period, for the business — grouped, split, compared, counted as the usage billing counts it, with the prices of the plans; as a spreadsheet or CSV.
+---
+
+# Usage reports
+
+**Reports**, in the console, give the usage of the APIs over a period to the people who analyse it
+or prepare the billing: how many calls each API, plan, application, team or subscription made, how
+it changes from one period to the next, what the usage prices of the plans count — read on the
+page, or downloaded as a **spreadsheet** (`.xlsx`) or a **CSV** for a tool of their own. The admin
+API and the command line give the same.
+
+They are open to the [viewers](./concepts/roles-and-permissions.mdx) of a workspace — the role of
+the business, who reads the dashboards and the reports and nothing else —, to its producers and to
+its administrators.
+
+## A report
+
+| Setting | What it is |
+|---|---|
+| **Period** | last month (the default), this month, last or this quarter, last or this year, the last 30 days — or from a day to a day, both included. **In UTC**, as the rollups |
+| **Grouped by** | API · plan (with its prices) · application (with its team) · team · subscription (with its application, team, API and plan) |
+| **Split** | the whole period, or month by month, week by week (from Monday), day by day: one column per month, week or day, the empty ones too |
+| **Compared with the period before** | the change of each row against the period before: the month before for a month, the quarter before for a quarter — as many whole months when the period is whole months, as many days otherwise. A row of the period before with no call in this one is in the report, at zero |
+| **Only…** | one API, one of its plans, one application, one team, one subscription |
+
+Everything the page shows is in its url: a report is a link to share, or to bookmark — *the last
+month of the Books API, by subscription*. A row leads to its dashboards, over the period of the
+report.
+
+## What it counts
+
+The calls of the **computed path** of the [ingester](./gateway/analytics-and-ingester.mdx): every
+call the gateway exported, never sampled — the rollups, and the calls not rolled up yet.
+
+| Column | What it is |
+|---|---|
+| Calls | every call of the row |
+| Successful | the calls answered below 400 |
+| Served | the calls answered below 500, but the 429s: what the gateway served |
+| Client errors, server errors, error rate | the 4xx; the 5xx and the failures of the gateway |
+| Average time, data in, data out | |
+| AI calls, input and output tokens, AI cost (USD) | when the APIs of the report have AI or MCP usage |
+| Plan price, per, price per call, calls billed | by plan or by subscription: the prices of the plan, as its deployed snapshot runs it |
+| **Billed calls** | what the usage price of a paid plan counts: its successful calls, or the ones it served — as the [usage billing](./payments.mdx) pushes them to the payment provider |
+| **Usage amount** (one column per currency) | the billed calls at the price per call of their plan |
+
+:::note Not an invoice
+A usage amount is a quantity at a price, not an invoice: the subscription price of a plan, the
+taxes and the invoices themselves are the payment provider's. A report is what they are checked
+against — or what an internal chargeback is made from.
+:::
+
+The rollups keep the 429s apart from this release on: before it, *served* counts them in the rollups
+older than the request log (`retention.callsDays`, 30 days by default).
+
+## The spreadsheet
+
+`.xlsx`, opened as it is by Excel, LibreOffice or Google Sheets:
+
+- **Report**: a row per API, plan, application, team or subscription, its total last; numbers as
+  numbers with their format, a frozen header, filters on every column;
+- with a split, **Calls by month** (or week, day), **Billed calls by month** and **Amount EUR by
+  month** for each currency — a row per group, a column per month, a total;
+- **About**: the workspace, the period, the grouping, the filters, when and by whom it was made,
+  how it counts.
+
+The **CSV** is the first sheet, comma-separated, UTF-8 with a byte order mark so that a spreadsheet
+reads its accents; a text that would read as a formula starts with `'`.
+
+## From the API and the command line
+
+```bash
+curl -H 'Authorization: Bearer <token>' \
+  'https://apim.example.com/api/workspaces/default/reports/usage?period=last-month&by=subscription&format=xlsx' -o last-month.xlsx
+```
+
+| Parameter | Values |
+|---|---|
+| `period` | `last-month`, `this-month`, `last-quarter`, `this-quarter`, `last-year`, `this-year`, `last-30-days` |
+| `from`, `to` | instead of `period`: a date (its whole day — `to` included) or an instant |
+| `by` | `api` (default), `plan`, `application`, `team`, `subscription` |
+| `split` | `none` (default), `month`, `week`, `day` |
+| `compare` | `true`: the period before too |
+| `api`, `plan`, `application`, `team`, `subscription` | only that one |
+| `format` | `json` (default), `xlsx`, `csv` |
+
+```bash
+otoroshi-apim reports usage default --period last-quarter --by team --split month --compare
+otoroshi-apim reports usage default --from 2026-10-01 --to 2026-10-31 --by subscription -o xlsx --out october.xlsx
+```
+
+A viewer makes a personal API token in the console (user menu › API tokens): it reads the reports and
+the dashboards, as the viewer does — what a monthly script needs.
+
+## From the rest of the console
+
+The page of an API, each of its plans, the page of an application and a subscription have two
+links: **Dashboards**, the dashboards of observability filtered on them — a subscription included —,
+and **Usage report**, its report for the last month, one level finer (an API by plan, a plan, an
+application or a subscription by subscription). The dashboards of observability lead to the report
+of what they are filtered on.
