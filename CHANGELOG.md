@@ -59,6 +59,14 @@ The notes of each release: the section of a version is the body of its GitHub re
   elsewhere (an external-secrets operator, a vault); the pods restart when a Secret the chart makes
   changes; the controller takes the scheduling values too.
 
+- **Monitoring**: the metrics of the product itself for those who operate it, `GET /api/metrics` in
+  the text format of Prometheus (`otoroshi-apim metrics`) — its databases and its gateway, the
+  projection queue and the age of what waits, the deployments, the drift, the ingestion and its
+  rollups, the background workers, the requests, the webhooks, emails, audit exports, catalogs and
+  payments. `APIM_METRICS_TOKEN` opens them and nothing else, on every instance whatever its roles,
+  and while the database is down. With 28 alerts and a Grafana dashboard, and in the Helm chart
+  `metrics.podMonitor`, `metrics.rules`, `metrics.dashboard` and `secrets.metricsToken`.
+
 ### Fixed
 
 - Instances started at once on an empty database — the replicas of a Kubernetes deployment, at

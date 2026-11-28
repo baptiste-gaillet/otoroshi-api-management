@@ -112,6 +112,17 @@ DEV=true APIM_PORT=9001 dist/bin/otoroshi-apim   # the server, with the roles of
 APIM_URL=http://localhost:9000 APIM_TOKEN=apim-admin-token dist/bin/otoroshi-apim apis list default
 ```
 
+## Operating it
+
+`GET /api/metrics` gives the state of the product to Prometheus or to an OpenTelemetry collector: what
+it depends on, its projection queue, the drift, the ingestion, its background workers, its requests.
+`APIM_METRICS_TOKEN` opens it and nothing else, on every instance, database down included. Alerts and
+a Grafana dashboard come with it, which the Helm chart installs (documentation › Monitoring).
+
+```sh
+curl -H 'Authorization: Bearer apim-metrics-token' localhost:9000/api/metrics
+```
+
 ## Architecture
 
 ```
@@ -148,6 +159,7 @@ Two PostgreSQL databases: application data, and events + analytics.
 | Selective sync: docs, terms, usage statements, pricing never projected | `projection.js` |
 | Async and replayable operations | `server/domain/tasks.js` |
 | Drift detection, adopt mode | `server/otoroshi/drift.js` |
+| The product's own metrics, `GET /api/metrics`: its queue, gateway, drift, ingestion, workers — with their alerts and dashboard | `server/metrics`, `deploy/helm/otoroshi-api-management/files` |
 | Transfer to an equivalent plan, new version = new api | `subscriptions.js`, `apis.js` |
 | Two storage paths, url masking on the raw one | `server/domain/ingest.js` |
 | One portal per workspace, resolved from the url | `server/main.js`, `server/roles/portal-api.js` |
@@ -168,8 +180,6 @@ The beta manages REST APIs on one Otoroshi cluster. Next:
 - **Several gateways for one installation** — one portal, one catalogue, APIs deployed on more than
   one Otoroshi cluster (today an installation drives exactly one).
 - **More to tell** — a key about to expire, a quota nearly spent.
-- **The product's own metrics** — its projection queue, drift, ingestion and errors, for
-  Prometheus or OpenTelemetry; today a health check and `gateway status`.
 - **API quality** — the specifications linted, an API scored and reviewed before it is published.
 - **GraphQL and gRPC APIs.**
 

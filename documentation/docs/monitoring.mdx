@@ -1,0 +1,315 @@
+---
+sidebar_position: 3.7
+title: Monitoring
+description: The metrics of the product itself, for those who operate it — its queue, its gateway, its ingestion, its workers —, with the alerts and the dashboard that go with them.
+---
+
+# Monitoring
+
+The product tells how it is doing to those who operate it: **`GET /api/metrics`**, on the
+[admin API](./gitops/admin-api.mdx), in the text format of Prometheus. It comes with
+[alerts](#the-alerts) and a [Grafana dashboard](#the-dashboard).
+
+These are the metrics of **the product**, not of the traffic of your APIs: the gateway serves that
+traffic alone, whatever state the product is in, and has metrics of its own. What they answer:
+
+| Question | Look at |
+|---|---|
+| Is it up, and can it reach what it needs? | `apim_info`, `apim_database_up`, `apim_gateway_up` |
+| Is what people do reaching the gateway? | `apim_tasks`, `apim_tasks_oldest_seconds`, `apim_api_deployments`, `apim_subscription_projections` |
+| Is the gateway still as the product describes it? | `apim_drift_entities` |
+| Are the calls counted — the usage, the dashboards, the billing? | `apim_ingest_batches_total`, `apim_ingest_last_call_timestamp_seconds`, `apim_rollup_oldest_pending_seconds` |
+| Do the background workers run? | `apim_worker_last_success_timestamp_seconds`, `apim_worker_running_seconds` |
+| Are the console, the portals and the admin API answering, and how fast? | `apim_http_requests_total`, `apim_http_request_duration_seconds` |
+| Does what must leave the product leave it? | `apim_deliveries_total`, `apim_webhook_overdue_seconds`, `apim_audit_exporter_up` |
+
+## Who reads them
+
+| With | Opens | On |
+|---|---|---|
+| **`APIM_METRICS_TOKEN`**, as a bearer token | the metrics, and nothing else | every instance, whatever its roles |
+| `APIM_ADMIN_TOKEN` | the whole admin API | every instance that has it |
+| the personal token, or the session, of an installation administrator | what they may do | the instances with the role `api` (or `backoffice`, at `/backoffice/api/metrics`) |
+
+Give a scraper `APIM_METRICS_TOKEN`: a long random value, the same on every instance. It is checked
+without reading the database, so **the metrics are still served when the database is down** — a
+personal token is not.
+
+```sh
+curl -H "Authorization: Bearer $APIM_METRICS_TOKEN" https://apim.example.com/api/metrics
+otoroshi-apim metrics      # the same, with the token of the command line
+```
+
+## Two kinds of metrics
+
+- **Of the instance**: what this process does. Each instance has its own, from its start: **scrape
+  every instance** — the pods, not the service or the ingress in front of them — and **sum** them.
+- **Of the installation**: what its databases and its gateway hold. Every instance reads the same,
+  whatever its roles, so the queue is still seen when the instances that run it are down:
+  **take the `max`** (or the `min` of an `…_up`), never the sum. They are read at most every ten
+  seconds, whatever the number of scrapers.
+
+The state of the installation is read by parts, each with four seconds to answer. A part that fails
+says so, `apim_state_up{part="…"} 0`, and **its metrics are absent** rather than out of date; the
+others are there. A scrape answers within five seconds, whatever is down: the default timeout of
+Prometheus, ten seconds, is enough.
+
+The labels take a few known values — a kind, a state, an outcome. No workspace, API, application or
+person is named: the console tells which, the alerts say where to look. The one exception is the
+audit exporters of the installation, by id and name.
+
+## Scraping
+
+### Prometheus
+
+```yaml
+scrape_configs:
+  - job_name: otoroshi-apim
+    metrics_path: /api/metrics
+    authorization:
+      credentials_file: /etc/prometheus/apim-metrics-token
+    static_configs:
+      # every instance, on its own address
+      - targets: ['apim-1.internal:9000', 'apim-2.internal:9000']
+rule_files:
+  - otoroshi-apim-alerts.yaml    # deploy/helm/otoroshi-api-management/files/alerts.yaml
+```
+
+### Kubernetes
+
+With the Prometheus operator, the [Helm chart](./install-kubernetes.mdx#metrics) makes the
+`PodMonitor`, which takes the pods of the product and of its controller, the `PrometheusRule` of the
+alerts and the `ConfigMap` of the dashboard:
+
+```yaml
+secrets:
+  metricsToken: a-long-random-value    # or the key metrics-token of secrets.existingSecret
+metrics:
+  podMonitor:
+    enabled: true
+    labels: { release: kube-prometheus-stack }    # what your Prometheus selects
+  rules:
+    enabled: true
+    labels: { release: kube-prometheus-stack }
+  dashboard:
+    enabled: true
+```
+
+### OpenTelemetry
+
+The collector scrapes them with its `prometheus` receiver, and sends them where you want. The
+product pushes nothing itself.
+
+```yaml
+receivers:
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: otoroshi-apim
+          metrics_path: /api/metrics
+          authorization:
+            credentials: ${env:APIM_METRICS_TOKEN}
+          static_configs:
+            - targets: ['apim-1.internal:9000', 'apim-2.internal:9000']
+exporters:
+  otlphttp:
+    endpoint: https://otel.example.com
+service:
+  pipelines:
+    metrics:
+      receivers: [prometheus]
+      exporters: [otlphttp]
+```
+
+## The metrics of the installation
+
+Take their `max`, or their `min` for an `…_up`.
+
+### What it depends on
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `apim_database_up` | `database` | 1 when the database answers |
+| `apim_database_latency_seconds` | `database` | Time the database takes to answer the simplest query |
+| `apim_gateway_up` | — | 1 when the admin api of Otoroshi answers the product |
+| `apim_gateway_latency_seconds` | — | Time the admin api of Otoroshi takes to answer the probe |
+| `apim_state_up` | `part` | 1 when this part of the state of the installation could be read; its metrics are absent otherwise |
+| `apim_state_duration_seconds` | `part` | Time the last reading of this part took |
+
+### The projection queue
+
+What the product writes to the gateway goes through a queue: a task that cannot reach it waits and
+replays. A **pending** task that ages means no instance runs the queue; a **retrying** one, that the
+gateway — or the target of the task: a mail server, the payment provider — refuses or does not
+answer; a **failed** one was given up, and waits for an operator in **Gateway › Status & queue**.
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `apim_tasks` | `kind`, `state` | Tasks of the queue not done: pending (never run), retrying (failed, to be tried again), running, failed (given up: an operator retries or dismisses it) |
+| `apim_tasks_oldest_seconds` | `state` | Age of the oldest task in this state |
+| `apim_api_deployments` | `status` | APIs by the status of their last deployment |
+| `apim_subscription_projections` | `status` | Effective subscriptions by their state on the gateway: synced, pending, waiting (their api is not deployed), error |
+
+### The drift
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `apim_drift_entities` | `kind`, `status` | What the last drift detection saw: in_sync, drifted, missing from the gateway, unmanaged (an Api of the gateway the product does not manage) |
+| `apim_drift_last_run_timestamp_seconds` | — | When the drift was last detected |
+| `apim_drift_last_run_duration_seconds` | — | How long the last drift detection took |
+| `apim_drift_last_run_errors` | — | What the last drift detection could not compare |
+
+### The ingestion
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `apim_ingest_last_call_timestamp_seconds` | — | When the last call ingested was made on the gateway |
+| `apim_rollup_pending_calls` | — | Calls ingested, not rolled up yet |
+| `apim_rollup_oldest_pending_seconds` | — | Age of the oldest call not rolled up yet, 0 when none is |
+| `apim_retention_last_run_timestamp_seconds` | — | When the rollups and the retention last ran |
+| `apim_retention_last_run_duration_seconds` | — | How long the last rollups and retention took |
+
+### What leaves and enters the product
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `apim_webhook_deliveries` | `status` | Deliveries of webhooks kept: pending (waiting for their next attempt) or failed (attempts spent, kept 30 days) |
+| `apim_webhook_overdue_seconds` | — | For how long the oldest delivery due has been waiting to be sent, 0 when none is |
+| `apim_webhook_endpoints` | `state` | Webhooks: ok, failing, stopped (turned off by the product), off (turned off by hand) |
+| `apim_emails_last_day` | `status` | Emails of the last 24 hours |
+| `apim_audit_exporter_up` | `exporter`, `name` | 1 when the last delivery of the audit exporter succeeded |
+| `apim_audit_exporter_lag_events` | `exporter`, `name` | Events of the audit trail the exporter has not read yet |
+| `apim_catalogs` | `state` | Remote catalogs by their last sync: ok, failed, never, off |
+| `apim_catalogs_overdue` | — | Remote catalogs on whose sync is late by more than three intervals |
+| `apim_dictionaries` | `state` | Dictionaries refreshed from a url, by their last refresh: ok, error, never |
+
+### The payments
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `apim_payment_events_unprocessed` | — | Events of the payment provider received, not handled yet |
+| `apim_payment_usage_reports` | `status` | Usage to push to the payment provider: pending, or failed (given up: not billed) |
+| `apim_payment_usage_oldest_pending_seconds` | — | Age of the oldest usage report not pushed yet, 0 when none is |
+
+## The metrics of an instance
+
+Sum them across instances.
+
+### The process
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `apim_info` | `version`, `roles` | The version and the roles of this instance, always 1 |
+| `process_start_time_seconds` | — | When this instance started, in seconds since the epoch |
+| `process_resident_memory_bytes` | — | The resident memory of this instance |
+| `process_cpu_seconds_total` | — | The CPU time this instance has spent, user and system |
+| `apim_event_loop_lag_seconds` | — | The longest delay of the event loop over the last 15 seconds: how long this instance answered nothing |
+
+### The requests it answers
+
+`face` is `api` (the admin API), `console`, `portal`, `ingest`, `payments`, `try_it` (the calls of
+the portal's *try it*, as long as the API tried) or `static` (the pages and files of the interfaces);
+`status` is `2xx` to `5xx`. The probes (`/health`) and the scrapes are not counted.
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `apim_http_requests_total` | `face`, `status` | Requests answered by this instance |
+| `apim_http_request_duration_seconds` | `face` | Time to answer a request (histogram) |
+| `apim_http_requests_in_flight` | — | Requests being answered |
+
+### Its calls to Otoroshi
+
+`outcome` is `ok`, `refused` (a 4xx: a key that is wrong, an entity the gateway does not take),
+`error` (a 5xx) or `unreachable`.
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `apim_gateway_requests_total` | `method`, `outcome` | Calls of this instance to the admin api of Otoroshi |
+| `apim_gateway_request_duration_seconds` | `method` | Time the admin api of Otoroshi takes to answer (histogram) |
+
+### The tasks it runs, the events it ingests, what it sends
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `apim_task_runs_total` | `kind`, `outcome` | Runs of the tasks of the queue by this instance: done, retry (failed, to be tried again) or failed (given up) |
+| `apim_task_duration_seconds` | `kind` | Time a run of a task takes (histogram) |
+| `apim_ingest_batches_total` | `outcome` | Batches of events received on /ingest: stored, rejected (wrong token), invalid (unreadable) or error (not stored) |
+| `apim_ingest_events_total` | `type` | Events received in the batches stored, by what they are |
+| `apim_ingest_unattributed_calls_total` | — | Calls ingested that name no api the product knows |
+| `apim_ingest_delay_seconds` | — | Time between a call on the gateway and its ingestion (histogram) |
+| `apim_deliveries_total` | `channel`, `outcome` | What this instance sent out of the product: attempts of webhooks, emails, batches of the audit export |
+
+### Its background workers
+
+`worker` is `projection` (the queue), `drift`, `catalogs`, `dictionaries`, `subscription_expiry`,
+`payment_grace`, `payment_reconciliation`, `audit_export`, `webhooks` — on the instances with the role
+`api` or `backoffice` —, `retention` (the rollups, the retention and the usage to bill, on an
+`ingester`) or `controller` (the Kubernetes resources). An instance with
+`APIM_WORKERS_ENABLED=false` runs the last one only.
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `apim_worker_runs_total` | `worker`, `outcome` | Runs of the background workers of this instance: ok, error, or skipped (another instance was running it) |
+| `apim_worker_interval_seconds` | `worker` | How often a background worker is due |
+| `apim_worker_last_success_timestamp_seconds` | `worker` | When a background worker last ended without an error — when it was scheduled, until then |
+| `apim_worker_last_duration_seconds` | `worker` | How long the last run of a background worker took |
+| `apim_worker_running_seconds` | `worker` | For how long the current run of a background worker has been going on, 0 when none is |
+
+## The alerts
+
+`deploy/helm/otoroshi-api-management/files/alerts.yaml` is a rules file of Prometheus, which the
+chart loads in a `PrometheusRule`. Each alert says what is hit and where to look.
+**critical**: consumers or the billing are hit, or will be soon. **warning**: something waits for an
+operator. The thresholds are a start: `ApimIngestSilent` depends on your traffic,
+`ApimDriftNotDetected` on `APIM_DRIFT_INTERVAL_MS`.
+
+| Alert | Severity | After | What it says |
+|---|---|---|---|
+| `ApimAbsent` | critical | 5m | No instance of the API management is scraped |
+| `ApimDatabaseDown` | critical | 2m | The database *database* does not answer |
+| `ApimGatewayDown` | critical | 5m | The admin api of Otoroshi does not answer the product |
+| `ApimGatewayRefuses` | critical | 10m | Otoroshi refuses most calls of the product |
+| `ApimStateUnreadable` | warning | 10m | The state "*part*" cannot be read |
+| `ApimQueueNotRun` | critical | 2m | Tasks have been waiting for their first run for more than 5 minutes |
+| `ApimQueueRetrying` | warning | 5m | A task has been failing for more than 15 minutes |
+| `ApimTasksFailed` | warning | 5m | Task(s) *kind* given up |
+| `ApimDeploymentFailed` | warning | 5m | The last deployment of API(s) failed |
+| `ApimSubscriptionsNotProjected` | warning | 15m | Subscription(s) are not on the gateway as the product describes them |
+| `ApimNoWorker` | critical | 10m | No instance runs the background workers |
+| `ApimWorkerLate` | warning | 5m | The worker *worker* has not succeeded for  |
+| `ApimEventLoopBlocked` | warning | 5m | An instance stops answering for more than a second at a time |
+| `ApimMissingOnGateway` | critical | 10m | *kind*(s) are no longer on the gateway |
+| `ApimDrifted` | warning | 30m | *kind*(s) were changed on the gateway |
+| `ApimDriftNotDetected` | warning | 5m | The drift has not been detected for more than 15 minutes |
+| `ApimIngestRejected` | critical | 10m | The events of the gateway are refused, and none is stored |
+| `ApimIngestFailing` | critical | 5m | Events of the gateway are received and not stored |
+| `ApimIngestSilent` | warning | 15m | No call has been ingested for more than an hour |
+| `ApimRollupsLate` | warning | 10m | Calls have been waiting for their rollup for more than 30 minutes |
+| `ApimHttpErrors` | warning | 10m | Of the requests of "*face*" end in an error |
+| `ApimHttpSlow` | warning | 15m | 1 request of "*face*" in 20 takes more than  |
+| `ApimWebhooksNotSent` | warning | 5m | Deliveries of webhooks have been due for more than 5 minutes |
+| `ApimAuditExporterFailing` | warning | 15m | The audit exporter *name* fails |
+| `ApimEmailsFailing` | warning | 15m | Emails are not sent |
+| `ApimCatalogFailing` | warning | 30m | A remote catalog no longer syncs |
+| `ApimUsageNotBilled` | critical | 10m | Usage to bill does not reach the payment provider |
+| `ApimPaymentEventsWaiting` | warning | 15m | Event(s) of the payment provider are not handled |
+
+## The dashboard
+
+`deploy/helm/otoroshi-api-management/files/dashboard.json`, to import in Grafana — or the chart
+gives it to the dashboards sidecar. Its first row says at a glance whether something needs someone;
+the next ones follow this page: the queue, Otoroshi and the drift, the ingestion, the requests, the
+workers, what leaves the product, the instances.
+
+## When something is wrong
+
+| What you see | What it is | What to do |
+|---|---|---|
+| `apim_database_up{database="app"} 0` | the product is down: console, portals, admin API, queue. The APIs still serve | bring PostgreSQL back; nothing to replay by hand |
+| `apim_database_up{database="analytics"} 0`, `apim_ingest_batches_total{outcome="error"}` growing | the ingestion and the dashboards are down; the calls made meanwhile may be missing | bring it back, then check the exporter in Otoroshi |
+| `apim_gateway_up 0`, the `retrying` tasks growing | Otoroshi does not answer: deployments, subscriptions and revocations wait | nothing in the product: the queue replays once it answers |
+| `apim_gateway_requests_total{outcome="refused"}` growing | the admin key of the product is wrong, disabled or narrowed | **Gateway › Connection & events** |
+| the age of `pending` tasks growing | no instance runs the queue | one instance with the role `api` or `backoffice`, and `APIM_WORKERS_ENABLED=true` |
+| `apim_worker_running_seconds` growing | a worker hangs on this instance, usually on a database or a target that does not answer | its logs; restart the instance if what it waits for is back |
+| `apim_drift_entities{status="missing"}` | an API or a key is no longer on the gateway: its consumers are refused | **Gateway › Drift**: deploy again, or `otoroshi-apim subscriptions resync` |
+| `apim_ingest_batches_total{outcome="rejected"}` growing, nothing `stored` | the token of the data exporter is not `APIM_INGEST_TOKEN` | `otoroshi-apim gateway setup` |

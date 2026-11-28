@@ -71,6 +71,7 @@ putting secrets in a values file. Its keys:
 | `bootstrap-password` | `APIM_BOOTSTRAP_PASSWORD` | every pod | the local password of the first administrators |
 | `secrets-key` | `APIM_SECRETS_KEY` | every pod | the key the product [seals its secrets](./install.mdx#secrets-at-rest) with |
 | `secrets-previous-keys` | `APIM_SECRETS_PREVIOUS_KEYS` | every pod | optional: the previous keys, during a rotation |
+| `metrics-token` | `APIM_METRICS_TOKEN` | every pod | optional: opens the [metrics](./monitoring.mdx) and nothing else — what Prometheus is given |
 
 ```bash
 kubectl create namespace apim
@@ -82,7 +83,8 @@ kubectl -n apim create secret generic otoroshi-api-management \
   --from-literal=admin-token="$(openssl rand -hex 24)" \
   --from-literal=ingest-token="$(openssl rand -hex 24)" \
   --from-literal=bootstrap-password="$(openssl rand -base64 18)" \
-  --from-literal=secrets-key="$(openssl rand -hex 32)"
+  --from-literal=secrets-key="$(openssl rand -hex 32)" \
+  --from-literal=metrics-token="$(openssl rand -hex 24)"
 ```
 
 :::warning Keep the key of the secrets
@@ -249,6 +251,7 @@ A change of the `ConfigMap` restarts the pods (its checksum is an annotation of 
 | `secrets.bootstrapPassword` | — | `bootstrap-password` |
 | `secrets.secretsKey` | — | `secrets-key` |
 | `secrets.secretsPreviousKeys` | — | `secrets-previous-keys`, optional |
+| `secrets.metricsToken` | — | `metrics-token`, optional |
 | `secrets.extraEnv` | `{}` | the other variables that are secret, each key a variable, in a `Secret` of the chart, `<release>-otoroshi-api-management-env` — made with `existingSecret` too: `{ APIM_STRIPE_SECRET_KEY: sk_live_… }` |
 | `extraEnvFrom` | `[]` | more sources of variables for both deployments, as `envFrom` entries: a `Secret` or a `ConfigMap` made elsewhere, each key a variable — `[{ secretRef: { name: apim-payments } }]` |
 
@@ -295,6 +298,22 @@ Never set `DEV`: it fills what is missing with the values of the development sta
 An ingress on `/` exposes everything the product serves: the console (`/backoffice`), the portals,
 the admin API (`/api`, a bearer token), the ingester (`/ingest`, its token) and the callbacks of
 Stripe (`/payments`). To expose less, see [exposing what browsers need](#exposing-only-what-browsers-need).
+
+### The metrics
+
+[Monitoring](./monitoring.mdx) says what they are. The first two need the custom resources of the
+Prometheus operator (`monitoring.coreos.com`), the third the dashboards sidecar of Grafana; their
+labels are the ones yours select.
+
+| Value | Default | |
+|---|---|---|
+| `metrics.podMonitor.enabled` | `false` | a `PodMonitor`: every pod of the release scraped on `/api/metrics`, the controller too, with the key `metrics-token` of the `Secret` — which it needs |
+| `metrics.podMonitor.interval` | `30s` | |
+| `metrics.podMonitor.labels` | `{}` | with kube-prometheus-stack, `release: <its release>` |
+| `metrics.rules.enabled` | `false` | a `PrometheusRule`: the [alerts](./monitoring.mdx#the-alerts) |
+| `metrics.rules.labels` | `{}` | |
+| `metrics.dashboard.enabled` | `false` | a `ConfigMap`: the [dashboard](./monitoring.mdx#the-dashboard) |
+| `metrics.dashboard.labels` | `grafana_dashboard: "1"` | |
 
 ### The pods
 
@@ -503,6 +522,8 @@ the calls throughout — the product is [never in the request path](./gateway/pr
   the pods run with it, remove the previous one ([secrets at rest](./install.mdx#secrets-at-rest)).
 - **The tokens** (`admin-token`, `ingest-token`): change them in the `Secret`, restart, then run the
   `exporter` part of the setup again, which gives the data exporter the new ingest token.
+- **The token of the metrics** (`metrics-token`): change it in the `Secret`, restart; the `PodMonitor`
+  reads the same key.
 - **The key of the product to the gateway**: `otoroshi-apim setup --rotate-key`.
 
 ### Uninstalling
@@ -593,6 +614,10 @@ patches:
         path: /spec/replicas
         value: 3
 ```
+
+The [metrics](./monitoring.mdx) are opened by the key `metrics-token` of the `Secret`: scrape the pods
+labelled `app.kubernetes.io/name: otoroshi-api-management` and `…-controller` on `/api/metrics`. The
+alerts and the dashboard are in `deploy/helm/otoroshi-api-management/files`.
 
 ```bash
 kubectl kustomize overlays/production        # what it renders

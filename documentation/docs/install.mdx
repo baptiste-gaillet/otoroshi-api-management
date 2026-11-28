@@ -136,7 +136,8 @@ exposure — the public portal and the ingester do not have the same profile as 
 | `ingester` | `/ingest` |
 | `controller` | no route: reconciles the [Kubernetes resources](./gitops/kubernetes.mdx) of the product — not a default role |
 
-`/health` answers `{"status":"ok","roles":[…]}` on every instance.
+`/health` answers `{"status":"ok","roles":[…]}` on every instance; `/api/metrics`, its
+[metrics](./monitoring.mdx), to a static token.
 
 The background workers — the projection queue, the periodic drift detection, the remote catalog
 scheduler, the payments, the expiry of the subscriptions, the refresh of the dictionaries, the
@@ -285,6 +286,7 @@ which fills it with the value of the development stack, given in parentheses.
 | `APIM_WORKERS_ENABLED` | `true` | run the background workers: projection queue, drift detection, catalogs, payments, expiry, dictionaries, audit export — and, on an `ingester`, the rollups and the retention |
 | `APIM_PROJECTION_INTERVAL_MS` | `2000` | how often the projection queue is polled |
 | `APIM_DRIFT_INTERVAL_MS` | `60000` | how often drift is detected |
+| `APIM_METRICS_TOKEN` | — (`apim-metrics-token`) | opens `GET /api/metrics` and nothing else, on every instance: what a scraper is given ([monitoring](./monitoring.mdx)) |
 | `APIM_COOKIE_SECURE` | `true` when `APIM_PUBLIC_URL` is `https` | mark session cookies `Secure` |
 
 ### Bootstrap
