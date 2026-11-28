@@ -61,7 +61,7 @@ describe('a production start', () => {
   test('the secrets of the development stack are refused', () => {
     const dev = {
       APIM_ADMIN_TOKEN: 'apim-admin-token',
-      APIM_INGEST_TOKEN: 'ingest-secret',
+      APIM_INGEST_TOKEN: 'ingest-secret', APIM_METRICS_TOKEN: 'apim-metrics-token',
       APIM_BOOTSTRAP_PASSWORD: 'password',
       APIM_SECRETS_KEY: 'development-only-secrets-key',
       OTOROSHI_CLIENT_SECRET: 'apim-admin-secret',

@@ -6,6 +6,7 @@ import { db, newId } from '../db/index.js';
 import { badRequest, notFound } from '../http/router.js';
 import { audit } from './audit.js';
 import { openValues, sealValues } from './secrets.js';
+import { observeDelivery } from '../metrics/instance.js';
 
 // the headers of an exporter (the token of the SIEM...) are sealed at rest
 const opened = (e) => e && { ...e, headers: openValues(e.headers) };
@@ -79,12 +80,16 @@ export async function deliver(ex) {
   const selected = events.filter((e) => matches(ex, e));
   const last = events[events.length - 1].id;
   try {
-    if (selected.length) await post(ex, selected);
+    if (selected.length) {
+      await post(ex, selected);
+      observeDelivery('audit', true);
+    }
     await db`update audit_exporters set cursor = ${last}, last_error = null, delivered = delivered + ${selected.length},
       last_delivery_at = case when ${selected.length} > 0 then now() else last_delivery_at end where id = ${ex.id}`;
     return { delivered: selected.length, cursor: last };
   } catch (e) {
     // the cursor does not move: the batch is delivered again at the next tick
+    observeDelivery('audit', false);
     await db`update audit_exporters set last_error = ${e.message} where id = ${ex.id}`;
     return { error: e.message };
   }

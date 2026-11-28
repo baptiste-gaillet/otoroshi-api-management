@@ -22,6 +22,7 @@ import { validateDraft, resolutionOrder, normalizeDraft, AUTH_KINDS } from '../d
 import { searchTasks, queueStats, enqueue, dismissTask } from '../domain/tasks.js';
 import { oto, gatewaySettings, gatewayPlugins, invalidateGatewaySettings, META } from '../otoroshi/client.js';
 import { threatProtectionCatalog } from '../otoroshi/threats.js';
+import { metricsResponse } from '../metrics/index.js';
 import { runDriftDetection, driftReports, unmanagedApis, draftFromOtoroshi, adoptSubscriptions, trustedChains } from '../otoroshi/drift.js';
 import { buildOtoroshiApi, derivedEntities } from '../otoroshi/projection.js';
 import { exportWorkspace, importWorkspace, apiDocument, applyApiDocument } from '../domain/exchange.js';
@@ -217,6 +218,12 @@ r.get('/gateway/status', async ({ ctx }) => {
     queue,
     drift: lastDrift && { at: lastDrift.at, drifted: count('drifted'), missing: count('missing') },
   };
+});
+
+// the metrics of this instance and the state of the installation, in the text format of Prometheus
+r.get('/metrics', async ({ ctx }) => {
+  identity.requireAdmin(ctx);
+  return metricsResponse();
 });
 
 r.get('/gateway/tasks', async ({ ctx, query }) => {

@@ -3,12 +3,16 @@
 
 import { db, newId } from '../db/index.js';
 import { likePattern } from '../http/paging.js';
+import { knowTaskKind, observeTask } from '../metrics/instance.js';
 
 const handlers = new Map();
 
 export function registerTaskHandler(kind, fn) {
   handlers.set(kind, fn);
+  knowTaskKind(kind);
 }
+
+export const taskKinds = () => [...handlers.keys()];
 
 export async function enqueue(kind, payload, { dedupeKey = null, runNow = true } = {}) {
   let task;
@@ -37,14 +41,17 @@ export async function runTask(id) {
   const task = claimed[0];
   if (!task) return (await db`select * from tasks where id = ${id}`)[0];
   const handler = handlers.get(task.kind);
+  const started = Date.now();
   try {
     if (!handler) throw new Error(`no handler for task kind ${task.kind}`);
     const result = await handler(task.payload, task);
     const rows = await db`update tasks set status = 'done', last_error = null, updated_at = now(),
       payload = ${{ ...task.payload, result: result ?? null }} where id = ${id} returning *`;
+    observeTask(task.kind, 'done', Date.now() - started);
     return rows[0];
   } catch (e) {
     const permanent = e.permanent === true || task.attempts >= 25;
+    observeTask(task.kind, permanent ? 'failed' : 'retry', Date.now() - started);
     const rows = await db`update tasks set status = ${permanent ? 'failed' : 'pending'}, last_error = ${String(e.message || e)},
       run_after = now() + make_interval(secs => ${backoff(task.attempts)}), updated_at = now() where id = ${id} returning *`;
     return rows[0];
@@ -53,7 +60,7 @@ export async function runTask(id) {
 
 let running = false;
 export async function workOnce() {
-  if (running) return;
+  if (running) return { busy: true };
   running = true;
   try {
     const due = await db`select id from tasks where status = 'pending' and run_after <= now() order by created_at limit 20`;
@@ -63,6 +70,7 @@ export async function workOnce() {
     await db`update tasks set status = 'pending' where status = 'running' and updated_at < now() - interval '2 minutes'`;
   } catch (e) {
     console.error('[apim] task worker error', e.message);
+    return { error: e.message };
   } finally {
     running = false;
   }

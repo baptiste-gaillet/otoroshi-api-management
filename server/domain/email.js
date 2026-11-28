@@ -12,6 +12,7 @@ import { open } from './secrets.js';
 import { registerTaskHandler } from './tasks.js';
 import { portalUrl } from '../portal-exposure.js';
 import { likePattern } from '../http/paging.js';
+import { observeDelivery } from '../metrics/instance.js';
 
 export const TRANSPORTS = ['none', 'smtp', 'mailgun', 'mailjet', 'sendgrid', 'log'];
 export const SMTP_SECURITY = ['starttls', 'tls', 'none'];
@@ -232,6 +233,7 @@ registerTaskHandler('email_notification', async ({ notification_id }) => {
       error = String(e.message || e).slice(0, 500);
       errors.push(error);
     }
+    observeDelivery('email', !error);
     await db`insert into email_deliveries (id, notification_id, user_id, workspace_id, kind, address, subject, status, error)
       values (${newId('mail')}, ${n.id}, ${p.id}, ${ws.id}, ${n.kind}, ${p.email}, ${message.subject}, ${error ? 'failed' : 'sent'}, ${error})
       on conflict (notification_id, user_id) where notification_id is not null
@@ -252,6 +254,7 @@ export async function sendTestEmail(to, s = null) {
   } catch (e) {
     error = String(e.message || e).slice(0, 500);
   }
+  observeDelivery('email', !error);
   await db`insert into email_deliveries (id, address, subject, kind, status, error) values (${newId('mail')}, ${to}, ${subject}, ${'test'}, ${error ? 'failed' : 'sent'}, ${error})`;
   return { sent: !error, error, id: result?.id || null };
 }

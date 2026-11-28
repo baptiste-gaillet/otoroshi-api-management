@@ -8,6 +8,7 @@
 // in retention.js.
 
 import { adb, db } from '../db/index.js';
+import { observeEvents } from '../metrics/instance.js';
 import { agentOf, ipOf, maskUrl, policy, pseudonymise, sampled, templatePath, urlOf } from './ingest-policy.js';
 
 // the masking of url secrets lives with the rest of the policy of the ingester
@@ -230,6 +231,7 @@ export async function ingest(events) {
   if (ai.length) await adb`insert into ai_usage ${adb(ai)}`;
   if (security.length) await adb`insert into security_events ${adb(security)}`;
   if (raws.length) await adb`insert into raw_events ${adb(raws)}`;
+  observeEvents({ received: events.length, calls, ai, security });
   return { received: events.length, calls: calls.length, ai: ai.length, security: security.length, raw: raws.length };
 }
 

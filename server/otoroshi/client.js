@@ -4,6 +4,7 @@
 import { config } from '../config.js';
 import { db } from '../db/index.js';
 import { open } from '../domain/secrets.js';
+import { observeGatewayCall } from '../metrics/instance.js';
 
 // an outside tool that manages its apis as code: each write of an Api so marked is a deploy, recorded
 // in the deployment history of the Api, owned by this marker
@@ -55,6 +56,7 @@ export async function otoroshi(method, path, body, { timeoutMs = 10000, creds = 
   };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let res;
+  const started = Date.now();
   try {
     res = await fetch(`${s.url}${path}`, {
       method,
@@ -63,9 +65,11 @@ export async function otoroshi(method, path, body, { timeoutMs = 10000, creds = 
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
+    observeGatewayCall(method, 0, Date.now() - started);
     throw new OtoroshiError(0, `gateway unreachable: ${e.message}`, path);
   }
   const text = await res.text();
+  observeGatewayCall(method, res.status, Date.now() - started);
   let data = text;
   try {
     data = text ? JSON.parse(text) : null;

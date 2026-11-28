@@ -21,6 +21,8 @@ import { runDriftDetection } from './otoroshi/drift.js';
 import { consoleAuth, portalAuth, publicAuthConfig } from './auth/settings.js';
 import { authorizeUrl, completeLogin } from './auth/oidc.js';
 import { verifyOtoroshiClaim } from './auth/otoroshi.js';
+import { metricsByToken } from './metrics/index.js';
+import { observeBatch, observeRequest, watchInstance, worker } from './metrics/instance.js';
 import { checkConfig, currentForm, isBareDomain, match, portalHistory, portalUrl, recordPortalForm, redirectFrom } from './portal-exposure.js';
 
 const BO_COOKIE = 'apim_bo';
@@ -122,10 +124,26 @@ const portalCsp = (ws) => (nonce) => {
 async function handleIngest(req) {
   const auth = req.headers.get('authorization') || '';
   const token = auth.replace(/^Bearer\s+/i, '') || req.headers.get('x-apim-ingest-token') || new URL(req.url).searchParams.get('token');
-  if (token !== config.ingest.token) return json({ error: 'unauthorized' }, 401);
+  if (token !== config.ingest.token) {
+    observeBatch('rejected');
+    return json({ error: 'unauthorized' }, 401);
+  }
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
-  const events = parseEvents(await req.text());
-  return json(await ingest(events));
+  let events;
+  try {
+    events = parseEvents(await req.text());
+  } catch (e) {
+    observeBatch('invalid');
+    throw e;
+  }
+  try {
+    const stored = await ingest(events);
+    observeBatch('stored');
+    return json(stored);
+  } catch (e) {
+    observeBatch('error');
+    throw e;
+  }
 }
 
 // Stripe: its webhook (Stripe Connect: every linked account), the way back of the link of an
@@ -343,8 +361,20 @@ async function serveDesign(req, ws, rel) {
 async function fetchHandler(req, server) {
   const url = new URL(req.url);
   const path = url.pathname;
+  // the probes and the scrapes are not the traffic of the product
+  if (path === '/health') return json({ status: 'ok', roles: config.roles });
+  // the metrics: of the admin api, and answered by every instance, whatever its roles, to a static token
+  if (path === '/api/metrics') {
+    const metrics = await metricsByToken(req);
+    if (metrics) return metrics;
+    if (!hasRole('api')) return json({ error: 'unauthorized' }, 401);
+    return answer(req, server, url, path);
+  }
+  return observeRequest(path, () => answer(req, server, url, path));
+}
+
+async function answer(req, server, url, path) {
   try {
-    if (path === '/health') return json({ status: 'ok', roles: config.roles });
     if (path.startsWith('/ingest') && hasRole('ingester')) return await handleIngest(req);
     if (path.startsWith('/api/') && hasRole('api')) return await handleAdminApi(req, path.slice(4), server);
     if (path.startsWith('/payments/') && hasRole('api')) return await handlePayments(req, url);
@@ -383,39 +413,38 @@ async function start() {
     const { startController } = await import('./kube/controller.js');
     startController();
   }
+  watchInstance(config.roles);
   const server = Bun.serve({ port: config.port, fetch: fetchHandler, idleTimeout: 60, maxRequestBodySize: 50 * 1024 * 1024 });
   console.log(`[apim] listening on ${server.url} with roles: ${config.roles.join(', ')}`);
   if (config.workers.enabled && (hasRole('api') || hasRole('backoffice'))) {
-    setInterval(workOnce, config.workers.projectionIntervalMs);
-    setInterval(() => runDriftDetection().catch((e) => console.error('[apim] drift detection failed', e.message)), config.workers.driftIntervalMs);
+    worker('projection', config.workers.projectionIntervalMs, workOnce);
+    // a gateway that does not answer: nothing could be compared
+    worker('drift', config.workers.driftIntervalMs, runDriftDetection, { firstMs: 5000, errorOf: (out) => out.errors.find((e) => e.gateway)?.gateway });
     // remote catalogs, each on its own interval
     const { syncDue } = await import('./domain/catalogs.js');
     const apisMod = await import('./domain/apis.js');
     const depsMod = await import('./domain/deployments.js');
-    setInterval(() => syncDue({ apis: apisMod, deployments: depsMod }).catch((e) => console.error('[apim] catalogs failed', e.message)), 30000);
+    worker('catalogs', 30000, () => syncDue({ apis: apisMod, deployments: depsMod }));
     // the payments: the grace of an unpaid subscription every minute, Stripe read again every hour
     const billing = await import('./payments/billing.js');
-    setInterval(() => billing.graceSweep().catch((e) => console.error('[apim] payment grace failed', e.message)), 60000);
+    worker('payment_grace', 60000, billing.graceSweep);
     // the subscriptions whose end date passed expire
     const subsMod = await import('./domain/subscriptions.js');
-    setInterval(() => subsMod.expirySweep().catch((e) => console.error('[apim] subscription expiry failed', e.message)), 60000);
+    worker('subscription_expiry', 60000, subsMod.expirySweep);
     // the dictionaries refreshed from their source, when due
     const dictionaries = await import('./domain/dictionaries.js');
-    setInterval(() => dictionaries.refreshSweep().catch((e) => console.error('[apim] dictionary refresh failed', e.message)), 30000);
-    setInterval(() => billing.reconcile().catch((e) => console.error('[apim] payment reconciliation failed', e.message)), config.payments.reconcileMs);
+    worker('dictionaries', 30000, dictionaries.refreshSweep);
+    worker('payment_reconciliation', config.payments.reconcileMs, () => billing.reconcile());
     const { deliverAll } = await import('./domain/auditExport.js');
-    setInterval(() => deliverAll().catch((e) => console.error('[apim] audit export failed', e.message)), 5000);
+    worker('audit_export', 5000, deliverAll);
     // the outgoing webhooks: the new events of the trail fanned out, what is due sent
     const { runWebhooks } = await import('./domain/webhooks.js');
-    setInterval(() => runWebhooks().catch((e) => console.error('[apim] webhooks failed', e.message)), 2000);
-    setTimeout(() => runDriftDetection().catch(() => null), 5000);
+    worker('webhooks', 2000, runWebhooks);
   }
   // the ingester rolls its calls up and applies the retention of each path
   if (config.workers.enabled && hasRole('ingester')) {
     const { runRetention } = await import('./domain/retention.js');
-    const run = () => runRetention().catch((e) => console.error('[apim] ingestion retention failed', e.message));
-    setInterval(run, config.ingest.retentionMs);
-    setTimeout(run, 10000);
+    worker('retention', config.ingest.retentionMs, () => runRetention(), { firstMs: 10000, errorOf: (out) => out.usage?.error || out.compacted?.error });
   }
   return server;
 }

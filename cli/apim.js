@@ -42,6 +42,7 @@ Commands:
   messages reply <ws> <id> (--text t | -f text.md)
   messages close|reopen <ws> <id>
   gateway status
+  metrics                              the metrics of the instance that answers, as Prometheus reads them
   gateway setup                        what the product needs on the gateway, created or repaired:
 ${SETUP_HELP}
   workspaces list
@@ -272,6 +273,8 @@ async function main() {
       const q = flags.q ? `?q=${encodeURIComponent(flags.q)}` : '';
       return print((await call('GET', `/users${q}`)).items, [['email', 'email'], ['name', 'name'], ['admin', (u) => (u.is_admin ? (u.bootstrap ? 'bootstrap' : 'yes') : '')], ['id', 'id']]);
     }
+    case 'metrics':
+      return process.stdout.write(await call('GET', '/metrics'));
     case 'gateway': {
       if (sub !== 'setup') return print(await call('GET', '/gateway/status'));
       const report = await call('POST', '/gateway/setup', setupRequest(flags));

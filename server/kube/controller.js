@@ -18,6 +18,7 @@ import * as deployments from '../domain/deployments.js';
 import * as applications from '../domain/applications.js';
 import * as subscriptions from '../domain/subscriptions.js';
 import { MODES } from '../domain/catalogs.js';
+import { worker } from '../metrics/instance.js';
 import { API_KIND, API_VERSION, applyApiDocument } from '../domain/exchange.js';
 import { normalizeDraft } from '../domain/model.js';
 import { gatewayBaseUrl } from '../roles/portal-api.js';
@@ -331,19 +332,18 @@ export function startController() {
   const controller = createController(kubeClient(cfg));
   let busy = false;
   const tick = async () => {
-    if (busy) return;
+    if (busy) return { busy: true };
     busy = true;
     try {
       const out = await controller.reconcileOnce();
       for (const r of out.filter((x) => x.error)) console.error(`[apim] controller: ${r.plural} ${r.name || ''} ${r.error}`);
-    } catch (e) {
-      console.error('[apim] controller failed', e.message);
+      // a resource in error says so in its status; a kind that cannot be listed is a pass that failed
+      return { error: out.find((x) => x.error && !x.name)?.error };
     } finally {
       busy = false;
     }
   };
-  setInterval(tick, config.kube.resyncMs);
-  setTimeout(tick, 1000);
+  worker('controller', config.kube.resyncMs, tick, { firstMs: 1000 });
   console.log(`[apim] controller watching ${GROUP}/${VERSION} on ${cfg.url}, every ${config.kube.resyncMs} ms`);
   return controller;
 }

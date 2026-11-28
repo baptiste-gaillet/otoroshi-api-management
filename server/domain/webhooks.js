@@ -18,6 +18,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { observeDelivery } from '../metrics/instance.js';
 import { config } from '../config.js';
 import { db, newId } from '../db/index.js';
 import { badRequest, notFound } from '../http/router.js';
@@ -269,6 +270,7 @@ export async function attempt(d) {
   }
   const duration = Date.now() - started;
   const attempts = d.attempts + 1;
+  observeDelivery('webhook', !error);
   if (!error) {
     await db`update webhook_deliveries set status = 'succeeded', attempts = ${attempts}, last_status = ${status}, last_error = null, last_response = ${response},
         duration_ms = ${duration}, delivered_at = now(), updated_at = now() where id = ${d.id}`;
@@ -313,7 +315,7 @@ export async function purge() {
 // what the worker runs, every few seconds
 let running = false;
 export async function runWebhooks() {
-  if (running) return;
+  if (running) return { busy: true };
   running = true;
   try {
     await fanOut();

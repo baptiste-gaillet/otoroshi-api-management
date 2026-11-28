@@ -130,6 +130,11 @@ export const config = {
     allowPrivate: bool(env.APIM_WEBHOOKS_ALLOW_PRIVATE, !!devValue(true)),
   },
 
+  // a token that opens GET /api/metrics and nothing else: the one a scraper is given
+  metrics: {
+    token: env.APIM_METRICS_TOKEN || devValue('apim-metrics-token'),
+  },
+
   sessionTtlMs: 1000 * 60 * 60 * 24 * 7,
   // by default, secure as soon as the product is served over https
   cookieSecure: bool(env.APIM_COOKIE_SECURE, String(env.APIM_PUBLIC_URL || '').startsWith('https:')),
@@ -165,6 +170,7 @@ const NEEDED = [
 const DEV_SECRETS = {
   APIM_ADMIN_TOKEN: 'apim-admin-token',
   APIM_INGEST_TOKEN: 'ingest-secret',
+  APIM_METRICS_TOKEN: 'apim-metrics-token',
   APIM_BOOTSTRAP_PASSWORD: 'password',
   APIM_SECRETS_KEY: 'development-only-secrets-key',
   OTOROSHI_CLIENT_SECRET: 'apim-admin-secret',
