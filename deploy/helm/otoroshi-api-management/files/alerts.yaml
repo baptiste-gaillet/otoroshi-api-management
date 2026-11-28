@@ -1,0 +1,235 @@
+# The alerts of otoroshi-api-management, as a rules file of Prometheus: loaded as it is
+# (`rule_files`), or by the Helm chart in a PrometheusRule (`metrics.rules.enabled`).
+#
+# critical: consumers or billing are hit, or will be soon — someone is called. warning: something waits
+# for an operator, during the day. The metrics of the installation are the same from every instance:
+# compared (max, min), never summed. Grouped by namespace: several installations, one Prometheus.
+groups:
+  - name: otoroshi-apim.availability
+    rules:
+      - alert: ApimAbsent
+        expr: absent(apim_info)
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: No instance of the API management is scraped
+          description: The console, the portals and the ingestion are probably down. The traffic of the APIs goes on, Otoroshi serves it alone. Check the pods, and the token of the scrape.
+      - alert: ApimDatabaseDown
+        expr: min by (namespace, database) (apim_database_up) == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: 'The database {{ $labels.database }} does not answer'
+          description: '"app" is the product itself: console, portals and queue are down. "analytics" is the ingestion and the dashboards: the events sent meanwhile may be lost.'
+      - alert: ApimGatewayDown
+        expr: max by (namespace) (apim_gateway_up) == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: The admin api of Otoroshi does not answer the product
+          description: What is deployed, subscribed or revoked waits in the queue and replays once it answers. A key revoked now still works. Check Otoroshi, then Gateway › Connection & events in the console.
+      - alert: ApimGatewayRefuses
+        expr: |
+          sum by (namespace) (rate(apim_gateway_requests_total{outcome="refused"}[10m]))
+            / sum by (namespace) (rate(apim_gateway_requests_total[10m])) > 0.5
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: Otoroshi refuses most calls of the product
+          description: Its admin key is probably wrong, disabled or narrowed. Check OTOROSHI_CLIENT_ID and OTOROSHI_CLIENT_SECRET, or Gateway › Connection & events in the console.
+      - alert: ApimStateUnreadable
+        expr: min by (namespace, part) (apim_state_up) == 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: 'The state "{{ $labels.part }}" cannot be read'
+          description: Its metrics are absent, and the alerts on them are blind. Usually a database that is down or slow.
+
+  - name: otoroshi-apim.queue
+    rules:
+      - alert: ApimQueueNotRun
+        expr: max by (namespace) (apim_tasks_oldest_seconds{state="pending"}) > 300
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: Tasks have been waiting for their first run for more than 5 minutes
+          description: No instance runs the queue. Check that one has the role api or backoffice with APIM_WORKERS_ENABLED=true, and its "projection" worker.
+      - alert: ApimQueueRetrying
+        expr: max by (namespace) (apim_tasks_oldest_seconds{state="retrying"}) > 900
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: A task has been failing for more than 15 minutes
+          description: It is tried again, at most every 5 minutes, 25 times. Its last error is in Gateway › Status & queue in the console.
+      - alert: ApimTasksFailed
+        expr: max by (namespace, kind) (apim_tasks{state="failed"}) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $value }} task(s) {{ $labels.kind }} given up'
+          description: Nothing tries them again. Read their error in Gateway › Status & queue in the console, then retry or dismiss them.
+      - alert: ApimDeploymentFailed
+        expr: max by (namespace) (apim_api_deployments{status="failed"}) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'The last deployment of {{ $value }} API(s) failed'
+          description: The gateway still serves what ran before. The error is on the Deployment page of the API.
+      - alert: ApimSubscriptionsNotProjected
+        expr: max by (namespace) (apim_subscription_projections{status="error"}) > 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $value }} subscription(s) are not on the gateway as the product describes them'
+          description: Their consumers may have no working key, or keep one that should be off. See the subscription in the console, or otoroshi-apim subscriptions resync.
+
+  - name: otoroshi-apim.workers
+    rules:
+      - alert: ApimNoWorker
+        expr: absent(apim_worker_interval_seconds{worker="projection"})
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: No instance runs the background workers
+          description: The queue, the drift detection, the webhooks and the payments are stopped. One instance needs the role api or backoffice with APIM_WORKERS_ENABLED=true.
+      - alert: ApimWorkerLate
+        expr: time() - apim_worker_last_success_timestamp_seconds > 3 * apim_worker_interval_seconds + 300
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'The worker {{ $labels.worker }} has not succeeded for {{ $value | humanizeDuration }}'
+          description: It fails or hangs on this instance. apim_worker_runs_total and apim_worker_running_seconds tell which; its error is in the logs of the instance.
+      - alert: ApimEventLoopBlocked
+        expr: apim_event_loop_lag_seconds > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: An instance stops answering for more than a second at a time
+          description: It is short of CPU, or works on something too large. Compare with its CPU limit and its traffic.
+
+  - name: otoroshi-apim.drift
+    rules:
+      - alert: ApimMissingOnGateway
+        expr: max by (namespace, kind) (apim_drift_entities{status="missing"}) > 0
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ $value }} {{ $labels.kind }}(s) are no longer on the gateway'
+          description: Their consumers are refused or find nothing. Gateway › Drift in the console lists them; deploy the API again, or resync the subscription.
+      - alert: ApimDrifted
+        expr: max by (namespace, kind) (apim_drift_entities{status="drifted"}) > 0
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $value }} {{ $labels.kind }}(s) were changed on the gateway'
+          description: The next deployment overwrites the change. Gateway › Drift in the console shows what differs.
+      - alert: ApimDriftNotDetected
+        expr: time() - max by (namespace) (apim_drift_last_run_timestamp_seconds) > 900
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: The drift has not been detected for more than 15 minutes
+          description: What the product says of the gateway is out of date. Raise the threshold above APIM_DRIFT_INTERVAL_MS if it is longer.
+
+  - name: otoroshi-apim.ingestion
+    rules:
+      - alert: ApimIngestRejected
+        expr: |
+          sum by (namespace) (increase(apim_ingest_batches_total{outcome="rejected"}[10m])) > 0
+            and sum by (namespace) (increase(apim_ingest_batches_total{outcome="stored"}[10m])) == 0
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: The events of the gateway are refused, and none is stored
+          description: The usage, the dashboards and the usage billed miss these calls. The token of the data exporter differs from APIM_INGEST_TOKEN; otoroshi-apim gateway setup repairs the exporter.
+      - alert: ApimIngestFailing
+        expr: sum by (namespace) (increase(apim_ingest_batches_total{outcome=~"error|invalid"}[10m])) > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: Events of the gateway are received and not stored
+          description: The usage, the dashboards and the usage billed miss these calls. "error" is usually the analytics database; "invalid", a body that is not events.
+      - alert: ApimIngestSilent
+        expr: time() - max by (namespace) (apim_ingest_last_call_timestamp_seconds) > 3600
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: No call has been ingested for more than an hour
+          description: Normal without traffic — set the threshold from yours. Otherwise the data exporter is off or cannot reach /ingest; Gateway › Setup in the console checks it.
+      - alert: ApimRollupsLate
+        expr: max by (namespace) (apim_rollup_oldest_pending_seconds) > 1800
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: Calls have been waiting for their rollup for more than 30 minutes
+          description: The long dashboards and the usage billed are late. Check the "retention" worker of the ingester.
+
+  - name: otoroshi-apim.http
+    rules:
+      - alert: ApimHttpErrors
+        expr: |
+          sum by (namespace, face) (rate(apim_http_requests_total{status="5xx"}[10m]))
+            / sum by (namespace, face) (rate(apim_http_requests_total[10m])) > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $value | humanizePercentage }} of the requests of "{{ $labels.face }}" end in an error'
+          description: The errors are in the logs of the instances ("unexpected error").
+      - alert: ApimHttpSlow
+        expr: |
+          histogram_quantile(0.95, sum by (namespace, face, le) (rate(apim_http_request_duration_seconds_bucket{face!~"try_it|static"}[10m]))) > 2
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: '1 request of "{{ $labels.face }}" in 20 takes more than {{ $value | humanizeDuration }}'
+          description: Compare with apim_database_latency_seconds and apim_gateway_request_duration_seconds.
+
+  - name: otoroshi-apim.deliveries
+    rules:
+      - alert: ApimWebhooksNotSent
+        expr: max by (namespace) (apim_webhook_overdue_seconds) > 300
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: Deliveries of webhooks have been due for more than 5 minutes
+          description: The "webhooks" worker does not run or does not keep up. An endpoint that fails is not this alert, its next attempt is simply later.
+      - alert: ApimAuditExporterFailing
+        expr: max by (namespace, name) (apim_audit_exporter_up) == 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: 'The audit exporter {{ $labels.name }} fails'
+          description: Nothing is lost, the trail is sent again once its target answers. Its last error is in Global settings › Audit export.
+      - alert: ApimEmailsFailing
+        expr: sum by (namespace) (increase(apim_deliveries_total{channel="email", outcome="error"}[15m])) > 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: Emails are not sent
+          description: The transport refuses or does not answer. Global settings › Email lists them with their error, and sends a test.
+      - alert: ApimCatalogFailing
+        expr: max by (namespace) (apim_catalogs{state="failed"}) > 0 or max by (namespace) (apim_catalogs_overdue) > 0
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: A remote catalog no longer syncs
+          description: The APIs it manages no longer follow their source. Workspace settings › Catalogs shows its last sync.
+
+  - name: otoroshi-apim.payments
+    rules:
+      - alert: ApimUsageNotBilled
+        expr: |
+          max by (namespace) (apim_payment_usage_oldest_pending_seconds) > 3600
+            or delta(max by (namespace) (apim_payment_usage_reports{status="failed"})[1h:1m]) > 0
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: Usage to bill does not reach the payment provider
+          description: Calls of plans with a usage price are not on the invoices. See the tasks payment_usage in Gateway › Status & queue in the console.
+      - alert: ApimPaymentEventsWaiting
+        expr: max by (namespace) (apim_payment_events_unprocessed) > 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $value }} event(s) of the payment provider are not handled'
+          description: A payment, a failure or a cancellation is not applied to its subscription. See the tasks payment_event in Gateway › Status & queue in the console.

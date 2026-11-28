@@ -8,7 +8,7 @@
 // mise run test:kubernetes
 
 import { describe, test, expect, beforeAll, afterAll, setDefaultTimeout } from 'bun:test';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import YAML from 'yaml';
@@ -165,6 +165,22 @@ describe('the manifests', () => {
     }
     writeFileSync(join(DIR, 'extra.yaml'), extra);
     expect(kubectl('-n', 'apim', 'apply', '--dry-run=server', '-f', join(DIR, 'extra.yaml'))).toContain('secret/apim-otoroshi-api-management-env');
+    // the metrics: every pod scraped with the token both deployments read, the alerts and the dashboard as their files
+    const metrics = helm('template', 'apim', 'otoroshi-api-management', '-n', 'apim', '--set', `${secrets},secrets.metricsToken=scrape`, '--set', 'metrics.podMonitor.enabled=true,metrics.rules.enabled=true,metrics.dashboard.enabled=true', '--set', 'metrics.rules.labels.release=monitoring');
+    const made = YAML.parseAllDocuments(metrics).map((d) => d.toJSON()).filter(Boolean);
+    const of = (kind, name) => made.find((d) => d.kind === kind && (!name || d.metadata.name === name));
+    expect(of('Secret').stringData['metrics-token']).toBe('scrape');
+    const monitor = of('PodMonitor').spec;
+    expect(monitor.podMetricsEndpoints).toEqual([{ port: 'http', path: '/api/metrics', interval: '30s', authorization: { type: 'Bearer', credentials: { name: 'apim-otoroshi-api-management', key: 'metrics-token' } } }]);
+    for (const d of made.filter((d) => d.kind === 'Deployment')) {
+      expect(d.spec.template.metadata.labels).toMatchObject(monitor.selector.matchLabels);
+      expect(d.spec.template.spec.containers[0].env.find((e) => e.name === 'APIM_METRICS_TOKEN').valueFrom.secretKeyRef).toEqual({ name: 'apim-otoroshi-api-management', key: 'metrics-token', optional: true });
+      expect(d.spec.template.spec.containers[0].ports.map((p) => p.name)).toContain('http');
+    }
+    const files = join(import.meta.dir, '..', 'deploy/helm/otoroshi-api-management/files');
+    expect(of('PrometheusRule').metadata.labels.release).toBe('monitoring');
+    expect(of('PrometheusRule').spec).toEqual(YAML.parse(readFileSync(join(files, 'alerts.yaml'), 'utf8')));
+    expect(JSON.parse(of('ConfigMap', 'apim-otoroshi-api-management-dashboard').data['otoroshi-apim.json'])).toEqual(JSON.parse(readFileSync(join(files, 'dashboard.json'), 'utf8')));
   });
 });
 

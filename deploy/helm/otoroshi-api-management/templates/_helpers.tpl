@@ -27,6 +27,7 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 - { name: APIM_BOOTSTRAP_PASSWORD, valueFrom: { secretKeyRef: { name: {{ include "apim.secretName" . }}, key: bootstrap-password } } }
 - { name: APIM_SECRETS_KEY, valueFrom: { secretKeyRef: { name: {{ include "apim.secretName" . }}, key: secrets-key } } }
 - { name: APIM_SECRETS_PREVIOUS_KEYS, valueFrom: { secretKeyRef: { name: {{ include "apim.secretName" . }}, key: secrets-previous-keys, optional: true } } }
+- { name: APIM_METRICS_TOKEN, valueFrom: { secretKeyRef: { name: {{ include "apim.secretName" . }}, key: metrics-token, optional: true } } }
 {{- end -}}
 
 {{/* the environment both deployments load: the ConfigMap, the secret variables of the values, the sources named */}}

@@ -60,6 +60,8 @@ secrets:
   # the key the product seals the secrets it keeps with; on a rotation, the previous ones, comma-separated
   secretsKey: ""
   secretsPreviousKeys: ""
+  # opens GET /api/metrics and nothing else: what a scraper is given (key metrics-token)
+  metricsToken: ""
   # any other variable that is secret, in a Secret of the chart: { APIM_STRIPE_SECRET_KEY: sk_live_… }
   extraEnv: {}
 
@@ -67,6 +69,23 @@ secrets:
 # elsewhere (an external-secrets operator, a vault), each key a variable
 #   - secretRef: { name: apim-payments }
 extraEnvFrom: []
+
+# the metrics of the product (GET /api/metrics, opened by secrets.metricsToken), for the Prometheus
+# operator and the dashboards sidecar of Grafana; the labels are the ones they select
+metrics:
+  # every pod scraped, the controller too: each counts what it does
+  podMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+  # the alerts (files/alerts.yaml), in a PrometheusRule
+  rules:
+    enabled: false
+    labels: {}
+  # the dashboard (files/dashboard.json), in a ConfigMap
+  dashboard:
+    enabled: false
+    labels: { grafana_dashboard: "1" }
 
 service:
   type: ClusterIP
