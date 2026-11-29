@@ -18,6 +18,8 @@ const ADMIN = { email: process.env.APIM_ADMIN_EMAIL || 'admin@otoroshi.io', pass
 const CONSUMER = { email: process.env.APIM_PORTAL_EMAIL || 'carol@shop.test', password: process.env.APIM_PORTAL_PASSWORD || 'carol-password' };
 // a viewer of the workspace, made by this script when it is missing: the console of the business
 const VIEWER = { email: process.env.APIM_VIEWER_EMAIL || 'vera@business.test', password: process.env.APIM_VIEWER_PASSWORD || 'vera-password', name: 'Vera, business' };
+// a person who asks to join the portal of the showcase (scripts/demo-showcase.js)
+const JOINER = { email: process.env.APIM_JOINER_EMAIL || 'nina@bookworms.test', password: process.env.APIM_JOINER_PASSWORD || 'nina-password' };
 const WS = 'default';
 
 const shots = [];
@@ -403,7 +405,7 @@ async function consoleTour(page) {
   const D = '/backoffice/ws/showcase/portal';
   for (const [section, name, title, edit] of [
     ['', 'console-portal-overview', 'Developer portal — the published design, the changes of the draft, publish and preview'],
-    ['settings', 'console-portal-settings', 'Developer portal — its settings: languages, signup, identity provider, categories'],
+    ['settings', 'console-portal-settings', 'Developer portal — its settings: languages, signup, new members (approval, questions), identity provider, categories'],
     ['design', 'console-portal-design', 'Developer portal — its design: the mode (default, themed, templates), the texts, the theme'],
     ['home', 'console-portal-home', 'Developer portal — the home written as a template (Markdoc), the tags of the portal beside it', true],
     ['templates', 'console-portal-templates', 'Developer portal — the template of an api, its variables', true],
@@ -429,6 +431,15 @@ async function consoleTour(page) {
   await settle(page, 500);
   await shot(page, 'console-portal-scripts', 'Allowing scripts on a portal — the warning, to acknowledge', { full: false });
   await page.keyboard.press('Escape');
+
+  // the people who ask to join that portal: its new members wait for approval
+  await go(page, '/backoffice/ws/showcase/settings/members?view=requests');
+  await shot(page, 'console-membership-requests', 'Workspace settings — the requests to join the portal, beside the members', { full: false });
+  const waiting = await api(page, '/backoffice/api/workspaces/showcase/membership-requests?status=pending');
+  if (waiting?.items?.[0]) {
+    await go(page, `/backoffice/ws/showcase/settings/members?view=requests&request=${waiting.items[0].id}`);
+    await shot(page, 'console-membership-request', 'A request to join — the answers and the motivation, accepted or rejected with a message', { full: false });
+  }
 
   await go(page, '/backoffice/ws/gitops/settings/catalogs');
   await shot(page, 'console-ws-catalogs', 'Workspace settings — remote catalogs');
@@ -542,6 +553,15 @@ async function portalTour(page) {
   await shot(page, 'portal-signin', 'Portal — sign in, with the IdP of the workspace', { full: false });
   await go(page, `${P}/signup`);
   await shot(page, 'portal-signup', 'Portal — self signup', { full: false });
+  // a portal that holds its new members for approval: its questions at sign-up, a request waiting
+  await go(page, '/showcase/signup');
+  await shot(page, 'portal-join-signup', 'Portal — signing up where new members wait for approval: the questions of the workspace, a motivation');
+  await api(page, '/showcase/front/api/auth/login', 'POST', JOINER);
+  await go(page, '/showcase/apis');
+  await shot(page, 'portal-join-waiting', 'Portal — a request waiting: signed in, the public APIs only, told where one stands', { full: false });
+  await go(page, '/showcase/join');
+  await shot(page, 'portal-join-pending', 'Portal — the request to join, its answers, waiting for an administrator', { full: false });
+  await api(page, '/showcase/front/api/auth/logout', 'POST', {});
 
   await api(page, `${P}/front/api/auth/login`, 'POST', CONSUMER);
   const apps = await api(page, `${P}/front/api/applications`);

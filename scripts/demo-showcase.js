@@ -106,3 +106,30 @@ if (draft.mode !== 'templates') {
   });
   console.log('showcase  portal draft written as templates (not published)');
 }
+
+// its new members wait for approval, and answer its questions on the way in: one asks, and waits
+const fields = await call('GET', `${W}/metadata-fields`);
+if (!fields.some((f) => f.scope === 'member')) {
+  await call('PUT', `${W}/metadata-fields`, {
+    fields: [
+      ...fields.map(({ id, workspace_id, ...f }) => f),
+      { scope: 'member', key: 'organisation', label: 'Organisation', type: 'string', required: true, portal: true, translations: { fr: { label: 'Organisme' } } },
+      { scope: 'member', key: 'country', label: 'Country', type: 'enum', options: ['France', 'Germany', 'Italy', 'Spain', 'Other'], portal: true, translations: { fr: { label: 'Pays' } } },
+      { scope: 'member', key: 'segment', label: 'Segment', type: 'enum', options: ['public sector', 'media', 'transport', 'other'], help: 'filled by the team, never asked' },
+    ],
+  });
+}
+const showcase = await call('GET', W);
+if (!showcase.portal?.joining?.approval) {
+  await call('PUT', W, { portal: { joining: { approval: true, retryAfterDays: 7, motivation: { enabled: true, required: true, prompt: { en: 'What will you build with our forecasts?', fr: 'Que comptez-vous faire de nos prévisions ?' } } } } });
+  console.log('showcase  new members wait for approval');
+}
+const NINA = 'nina@bookworms.test';
+if (!(await call('GET', `/users?q=${encodeURIComponent(NINA)}`)).items.length) {
+  const res = await fetch(`${URL}/showcase/front/api/auth/signup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: NINA, name: 'Nina', password: 'nina-password', answers: { organisation: 'Bookworms', country: 'France' }, motivation: 'A reading app for the libraries of Lyon: the weather of the day on the home of each library.' }),
+  });
+  console.log(res.ok ? 'showcase  nina@bookworms.test asks to join the portal' : `showcase  the request of nina: ${res.status}`);
+}

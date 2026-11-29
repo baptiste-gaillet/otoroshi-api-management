@@ -321,7 +321,7 @@
   },
   {
     "file": "console-portal-settings.png",
-    "title": "Developer portal — its settings: languages, signup, identity provider, categories"
+    "title": "Developer portal — its settings: languages, signup, new members (approval, questions), identity provider, categories"
   },
   {
     "file": "console-portal-design.png",
@@ -362,6 +362,14 @@
   {
     "file": "console-portal-scripts.png",
     "title": "Allowing scripts on a portal — the warning, to acknowledge"
+  },
+  {
+    "file": "console-membership-requests.png",
+    "title": "Workspace settings — the requests to join the portal, beside the members"
+  },
+  {
+    "file": "console-membership-request.png",
+    "title": "A request to join — the answers and the motivation, accepted or rejected with a message"
   },
   {
     "file": "console-ws-catalogs.png",
@@ -498,6 +506,18 @@
   {
     "file": "portal-signup.png",
     "title": "Portal — self signup"
+  },
+  {
+    "file": "portal-join-signup.png",
+    "title": "Portal — signing up where new members wait for approval: the questions of the workspace, a motivation"
+  },
+  {
+    "file": "portal-join-waiting.png",
+    "title": "Portal — a request waiting: signed in, the public APIs only, told where one stands"
+  },
+  {
+    "file": "portal-join-pending.png",
+    "title": "Portal — the request to join, its answers, waiting for an administrator"
   },
   {
     "file": "portal-subscribe.png",
