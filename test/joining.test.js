@@ -261,7 +261,8 @@ describe('holding new members for approval', () => {
     expect((await portal('dana', 'POST', '/applications', { name: 'Dana app' })).status).toBe(200);
     expect((await portal('dana', 'GET', '/apis')).body.map((a) => a.id)).toContain(ids.api);
     expect(await noted('membership.accept', ids.dana)).toHaveLength(1);
-    // the administrators fill the fields of their own
+    // the administrators fill the fields of their own; the producers read the members, not their answers
+    expect((await ok('bob', 'GET', ws('/members'))).find((m) => m.id === ids.dana).metadata).toBeUndefined();
     expect((await as('bob', 'PUT', ws(`/members/${ids.dana}/metadata`), { segment: 'publishing' })).status).toBe(403);
     expect((await ok('ada', 'PUT', ws(`/members/${ids.dana}/metadata`), { ...member.metadata, segment: 'publishing' })).segment).toBe('publishing');
     const actions = (await db`select action from audit_events where workspace_id = ${ids.ws} and action like 'membership.%' and (entity_id = ${ids.danaRequest} or entity_id = ${ids.danaSecond}) order by at`).map((x) => x.action);

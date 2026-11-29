@@ -669,7 +669,10 @@ r.delete('/workspaces/:ws', async ({ ctx, params }) => {
 
 r.get('/workspaces/:ws/members', async ({ ctx, params }) => {
   const c = await ws(ctx, params);
-  return identity.listMembers(c.workspace.id);
+  const members = await identity.listMembers(c.workspace.id);
+  // the answers given on the way in, and what the administrators fill, are theirs to read
+  if (ctx.user?.is_admin || c.role === 'admin') return members;
+  return members.map(({ metadata, ...m }) => m);
 });
 
 r.post('/workspaces/:ws/members', async ({ ctx, params, body }) => {
