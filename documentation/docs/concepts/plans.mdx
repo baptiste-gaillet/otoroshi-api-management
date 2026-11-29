@@ -189,7 +189,9 @@ They are projected as the throttling strategy of the keys:
 
 On `apikey` plans, a **key validity** in days makes each key expire that long after it is first
 enabled — the subscription, or its acceptance — whatever the date of the subscription request.
-Projected as the `validity` of the plan's key template.
+Projected as the `validity` of the plan's key template: the gateway enforces it on its own, the
+product neither sees nor extends it. To end the subscriptions of a plan, whatever its kind, give it a
+[term](#term).
 
 ## Resource filtering
 
@@ -264,6 +266,29 @@ These belong to the portal:
 | terms of use | a URL the requester must accept |
 | usage statement | a question to the requester, optional or required |
 | request form | the subscription [metadata](./metadata.mdx) fields marked for the portal |
+| term | how long its subscriptions run — see [Term](#term) |
+
+## Term
+
+A plan may give its subscriptions a **term**: 15 days, 3 months, 1 year — in days, months or years,
+ten years at most. Without one, the default, a subscription runs until it is closed.
+
+- The term starts when the subscription becomes effective: at once, on its acceptance when the plan
+  is reviewed, or once it is paid. Its end date follows, by the calendar (31 January + 1 month is the
+  last day of February), and is shown in the console and on the portal.
+- At its end the subscription **expires**: its keys are disabled on the gateway and kept, as with an
+  end date a producer sets. A producer may still move its end date, or take it off, which renews it
+  with the same keys.
+- The consumer is told before the end, the days the plan names — 7 and 1 by default, up to five —,
+  in the notifications of the portal and by email when the workspace sends them; when several are
+  due at once, the closest one only. Then told when it expires.
+- Every kind of plan, unlike the key validity of an `apikey` plan: the product sees it, the gateway
+  only sees the keys disabled.
+- The term is frozen in the snapshot, and on each subscription when it is asked for: changing it
+  applies to the new subscriptions only.
+- A subscription that moves to a plan of no term loses the end its term gave it — not an end a
+  producer set; moved to a plan with a term, the term starts again at the move. A shorter term, or a
+  term where there was none, is a change of contract: it waits for the consumer's consent.
 
 ## Pricing
 
@@ -271,3 +296,8 @@ A plan is free or paid: amount, currency, interval, optionally a price at Stripe
 grace period. The product decides access, Stripe decides the money: a paid subscription waits in
 `pending_payment`, and its key is only projected once Stripe says it is paid. The pricing is frozen
 in the snapshot: changing a price is a publication. How the money goes: [Payments](../payments.mdx).
+
+A paid plan with a [term](#term) is **paid once for it**: its price is the price of the whole term,
+through a Checkout in payment mode; Stripe renews nothing. Its usage is not billed (a plan billed by
+its usage and given a term is refused at publication), and a subscription does not move to it or
+from it — it is subscribed to.

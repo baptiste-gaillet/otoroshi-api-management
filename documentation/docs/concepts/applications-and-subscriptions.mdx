@@ -69,13 +69,18 @@ request ─────────┤                                          
                  │                     └▶ rejected                        │
                  └── paid ───▶ pending_payment ─▶ payment confirmed ──▶ active
                                        active, suspended ─ end date ─▶ expired ─ renewed ─▶ active
+                                                     (set by a producer, or the term of its plan)
                                                     any open state ──▶ closed
 ```
 
-A producer can give a subscription an **end date**. From that day on it **expires**: it stays on the
-gateway, its keys disabled — the consumer's calls are refused. A later end date, or none, renews it
-with the same keys; closing it removes it. The workers expire what is due every minute. A paid
-subscription ends with its subscription at the payment provider: it takes no end date.
+A producer can give a subscription an **end date**, or its plan gives it one: the
+[term](./plans.mdx#term) of the plan, counted from the moment it becomes effective. From that day
+on it **expires**: it stays on the gateway, its keys disabled — the consumer's calls are refused. A
+later end date, or none, renews it with the same keys; closing it removes it. The workers expire
+what is due every minute. The consumer is told before the end — the days its plan names, a week
+and a day before an end set by hand —, then when it expires. A paid subscription ends with its
+subscription at the payment provider: it takes no end date — but one paid once for its term has
+none there, and its end date is the producer's.
 
 The approval workflow belongs to the product: Otoroshi carries the plan's validation as a
 label only. At request time the product checks that the plan is published and subscribable, visible
@@ -115,12 +120,16 @@ renegotiated contract, demoting an abusive consumer instead of cutting it off, a
 version. Transferring between different mechanisms (apikey → jwt) is refused: the credential would
 change, so it is a new subscription.
 
+The end date follows the target plan: its term starts again at the move; a plan of no term lifts
+the end the previous term gave, not one a producer set. A plan paid once for its term takes no
+transfer, in or out.
+
 ### Consent
 
 A transfer that degrades the conditions is a change of contract, so it needs the consumer's
 agreement. The product compares the two plans and treats as a degradation: a lower rate
-limit, a lower daily or monthly quota, a higher price, different terms of use, or access limited
-to fewer resources.
+limit, a lower daily or monthly quota, a higher price, different terms of use, access limited
+to fewer resources, or a shorter [term](./plans.mdx#term) — or a term where there was none.
 
 | Who starts it | Nothing degrades | Something degrades |
 |---|---|---|

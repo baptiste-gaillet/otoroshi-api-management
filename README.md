@@ -23,7 +23,8 @@ Two faces of one thing, plus the two services that carry them:
 
 - **an API management console** (`/backoffice`) — producers describe APIs, plans, documentation;
   publish immutable snapshots and deploy them; review subscriptions; announce what changes; watch
-  usage, by API, plan, application or endpoint;
+  usage, by API, plan, application or endpoint; a plan may be free or sold through Stripe, and give
+  its subscriptions a term — a trial of 15 days, a year paid once;
 - **a developer portal** per workspace (`/<workspace>/`) — consumers browse the catalogue, read the
   documentation and the announcements, try the API (Scalar), subscribe from their applications, get
   their credentials — a key per subscription, or one for every API of an application —, follow
@@ -172,6 +173,7 @@ Two PostgreSQL databases: application data, and events + analytics.
 | Drift detection, adopt mode — what the gateway held, kept in the draft and written back | `server/otoroshi/drift.js`, `kept.js` |
 | The product's own metrics, `GET /api/metrics`: its queue, gateway, drift, ingestion, workers — with their alerts and dashboard | `server/metrics`, `deploy/helm/otoroshi-api-management/files` |
 | Transfer to an equivalent plan, new version = new api | `subscriptions.js`, `apis.js` |
+| The term of a plan: an end date from the start, reminders, expiry; paid once through a Checkout | `subscriptions.js`, `server/payments/billing.js` |
 | Two storage paths, url masking on the raw one | `server/domain/ingest.js` |
 | One portal per workspace, resolved from the url | `server/main.js`, `server/roles/portal-api.js` |
 | Hand-written CSS, light/dark/system | `web/shared/theme.css` |

@@ -40,8 +40,9 @@ The installation sets, once:
 
 **The webhook**: one endpoint for every linked account, `<public url>/payments/stripe/webhook`,
 registered once in the Stripe dashboard of the platform as a **Connect** endpoint, with the events
-`checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`
-and `account.application.deauthorized`.
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed`, `customer.subscription.updated`,
+`customer.subscription.deleted` and `account.application.deauthorized`.
 
 ## Paying a plan
 
@@ -52,6 +53,24 @@ and `account.application.deauthorized`.
    Stripe; the id of the subscription goes in the metadata.
 3. Stripe tells the product (`checkout.session.completed`): the subscription becomes active, and
    only then its key is projected on the gateway.
+
+## A plan paid once for its term
+
+A paid plan with a [term](./concepts/plans.mdx#term) — a year, three months — is **paid once for
+it**: no subscription at Stripe, nothing renewed by Stripe on its own.
+
+- **Pay** opens a Checkout in **payment mode**, at the price of the whole term: the plan's amount and
+  currency, unless the plan names a **one-time price** at Stripe. Stripe makes its invoice.
+- Paid by card, the subscription starts at once; paid by a bank debit, which takes days, it waits —
+  the portal says the payment is being processed, and refuses a second Checkout meanwhile — until
+  Stripe confirms it (`checkout.session.async_payment_succeeded`). A debit refused
+  (`checkout.session.async_payment_failed`) leaves it waiting, to be paid again.
+- Its term starts once it is paid; at its end it expires, its keys disabled — the
+  [term](./concepts/plans.mdx#term). Closing it earlier refunds nothing: a refund is made at Stripe.
+- No grace period, no usage billed, no move to it or from it. Its end date is the producer's: moving
+  it is a gesture, not a payment.
+- A lost event is caught by the reconciliation, which reads the Checkout again.
+- It does not hold the Stripe account: once paid, unlinking the account leaves it running.
 
 **The team pays.** Its billing account at Stripe — one per team and Stripe account — groups the
 invoices of its applications. **Invoices and card**, on the application in the portal, opens the
@@ -114,7 +133,8 @@ projection queue, so that a failure is retried. Every event and what it did is l
 **Workspace settings › Payments**.
 
 A webhook can also be lost: the product **reconciles** its paid subscriptions with Stripe every
-hour (and on demand, **Reconcile now**), the way it reconciles with the gateway.
+hour (and on demand, **Reconcile now**), the way it reconciles with the gateway — and reads again the
+Checkout of a term waiting for its payment.
 
 ## In the development
 

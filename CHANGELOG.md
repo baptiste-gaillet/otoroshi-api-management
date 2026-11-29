@@ -99,6 +99,19 @@ The notes of each release: the section of a version is the body of its GitHub re
   administrators read and complete (`PUT …/members/<user>/metadata`). Audited as `membership.request`,
   `membership.accept`, `membership.reject` and `membership.join`. A migration of the database.
 
+- **Plans with a term** (**Plan › Catalogue & approval › Term**, off by default): 15 days, 3 months,
+  a year — the subscriptions of the plan end that long after they start (at once, on acceptance, once
+  paid), then expire, their keys disabled on the gateway and kept, whatever the kind of the plan. The
+  term is frozen on each subscription when it is asked for; the consumer is told the days before the
+  end the plan names (7 and 1 by default), in the portal and by email, then when it expires. The
+  portal shows the term on the plan and the end on the subscription. A shorter term, or a term where
+  there was none, is a change of contract on a transfer.
+- **A paid plan with a term is paid once for it**: a Checkout in payment mode at the price of the
+  whole term (or a one-time price at Stripe), with its invoice, Stripe renewing nothing; a bank debit
+  waits for its confirmation; a lost event is caught by the reconciliation. Add
+  `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` to the
+  events of the Stripe webhook.
+
 ### Fixed
 
 - **A person signed in on one portal was signed in on the others of the installation** served by

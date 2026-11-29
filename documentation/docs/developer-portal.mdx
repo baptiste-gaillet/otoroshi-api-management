@@ -76,7 +76,7 @@ portal in **Developer portal › Settings › Discovery**.
 - **Reference**: when the API has an OpenAPI specification, rendered with
   [Scalar](https://github.com/scalar/scalar), bundled in the portal. Its servers point at the
   gateway.
-- **Plans**: auth mechanism, rate limit and quotas *as they apply* — per credential, nothing pooled — the resources a plan gives access to, terms, approval mode and price.
+- **Plans**: auth mechanism, rate limit and quotas *as they apply* — per credential, nothing pooled — the resources a plan gives access to, terms, approval mode, price, and its [term](./concepts/plans.mdx#term) when it has one (*15 days, then it expires*; *120 EUR for 1 year*).
 - **Reviews**: the ratings and comments of the consumers, and the visitor's own when they subscribed.
 - **Announcements**: the posts of its producers, written in Markdown, the most recent first, for all
   its versions — each one its first lines, opened in full on a click; its subscribers were told in
@@ -170,7 +170,10 @@ answer the usage statement and the request form, accept the terms. The result de
 - **automatic**: the credentials are shown at once;
 - **manual**: waiting for a producer's review;
 - **paid**: waiting for the payment — **Pay** opens a Stripe Checkout, and the key comes once it is
-  paid ([payments](./payments.mdx)).
+  paid ([payments](./payments.mdx)); a plan with a term is paid once for it.
+
+A plan with a term says so in the dialog: the subscription runs that long from its start, then its
+keys stop working.
 
 Plans that are not open to self-service are shown, marked as such, and cannot be requested from the
 portal.
@@ -179,7 +182,9 @@ portal.
 
 The consumer's applications: their subscriptions with their status, the credentials (reveal, copy,
 **rotate**), the live quotas of each key as the gateway counts them, the expected `client_id`, and
-**close** a subscription. Whoever can see an application can see its credentials.
+**close** a subscription. Whoever can see an application can see its credentials. A subscription with
+an end date shows it — its term, or a date a producer set —; its team is told before the end and
+when it expires.
 
 An application can call every API with **one API key** — chosen when it is created, or in its
 settings, for the subscriptions made from then on: each subscription shows that key, marked as the

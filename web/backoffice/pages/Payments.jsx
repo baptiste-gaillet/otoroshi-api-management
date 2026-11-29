@@ -138,7 +138,7 @@ export function PaymentsSettings() {
                   )}
                 </div>
               )}
-              <Setting label={tr('Webhook')} help={tr('one endpoint for every linked account (Stripe Connect), set once for the installation, with the events checkout.session.completed, customer.subscription.updated, customer.subscription.deleted and account.application.deauthorized')}>
+              <Setting label={tr('Webhook')} help={tr('one endpoint for every linked account (Stripe Connect), set once for the installation, with the events checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, customer.subscription.updated, customer.subscription.deleted and account.application.deauthorized')}>
                 <Code>{s.webhook}</Code>
               </Setting>
             </div>
