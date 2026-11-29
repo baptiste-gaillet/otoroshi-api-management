@@ -1,5 +1,6 @@
 // The demo, third part: a workspace whose portal is designed, for the screens of the design, idempotently.
-//  - the workspace "Weather Co" (showcase), an api deployed with its OpenAPI, two plans
+//  - the workspace "Weather Co" (showcase), an api deployed with its OpenAPI, three plans — one a
+//    trial of 14 days, an application running it
 //  - its portal themed and published (v1): colors, a font, a radius, a logo, links, a home of blocks
 //  - its draft written as templates (Markdoc), not published: seen through a preview link
 const URL = (process.env.APIM_URL || 'http://localhost:9000').replace(/\/$/, '');
@@ -57,6 +58,17 @@ const applied = await call('POST', `${W}/apply?publish=true&deploy=true&comment=
         plans: [
           { id: 'plan_showcase_free', name: 'Free', description: 'To try it.', status: 'published', validation: 'auto', auth: { kind: 'apikey' }, rateLimit: { enabled: true, calls: 5, windowMs: 1000 }, quota: { daily: 1000 } },
           { id: 'plan_showcase_pro', name: 'Pro', description: 'For production.', status: 'published', validation: 'manual', auth: { kind: 'apikey' }, rateLimit: { enabled: true, calls: 100, windowMs: 1000 } },
+          // the limits of Pro, for two weeks: its subscriptions expire after 14 days
+          {
+            id: 'plan_showcase_trial',
+            name: 'Pro trial',
+            description: 'The limits of Pro for two weeks.',
+            status: 'published',
+            validation: 'auto',
+            auth: { kind: 'apikey' },
+            rateLimit: { enabled: true, calls: 100, windowMs: 1000 },
+            term: { length: 14, unit: 'day', reminders: [3, 1] },
+          },
         ],
         openapi: { format: 'yaml', content: OPENAPI },
       },
@@ -132,4 +144,14 @@ if (!(await call('GET', `/users?q=${encodeURIComponent(NINA)}`)).items.length) {
     body: JSON.stringify({ email: NINA, name: 'Nina', password: 'nina-password', answers: { organisation: 'Bookworms', country: 'France' }, motivation: 'A reading app for the libraries of Lyon: the weather of the day on the home of each library.' }),
   });
   console.log(res.ok ? 'showcase  nina@bookworms.test asks to join the portal' : `showcase  the request of nina: ${res.status}`);
+}
+
+// an application of the team trying Pro: its subscription ends with the term of the trial
+const apps = await call('GET', `${W}/applications`);
+const radar = apps.find((a) => a.name === 'Rain radar') || (await call('POST', `${W}/applications`, { name: 'Rain radar', description: 'Rain alerts by the minute.', team_id: team.id }));
+const subs = await call('GET', `${W}/subscriptions`);
+if (!subs.some((s) => s.application_id === radar.id && s.plan_id === 'plan_showcase_trial' && ['active', 'suspended', 'expired'].includes(s.status))) {
+  const forecasts = applied.find((r) => r.api.slug === 'forecasts').api;
+  await call('POST', `${W}/subscriptions`, { api_id: forecasts.id, plan_id: 'plan_showcase_trial', application_id: radar.id });
+  console.log('showcase  Rain radar tries Pro for 14 days');
 }

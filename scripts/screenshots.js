@@ -440,6 +440,20 @@ async function consoleTour(page) {
     await go(page, `/backoffice/ws/showcase/settings/members?view=requests&request=${waiting.items[0].id}`);
     await shot(page, 'console-membership-request', 'A request to join — the answers and the motivation, accepted or rejected with a message', { full: false });
   }
+  // a plan with a term: the trial of the showcase, and a subscription running it
+  const forecasts = (await api(page, '/backoffice/api/workspaces/showcase/apis')).find?.((a) => a.slug === 'forecasts');
+  if (forecasts) {
+    await go(page, `/backoffice/ws/showcase/apis/${forecasts.id}/plans`);
+    await clickNth(page, 'button', 2, 'Edit');
+    await click(page, 'Catalogue & approval', { selector: '[role=tab]' });
+    await shot(page, 'console-plan-term', 'Plan editor — a term: its subscriptions expire 14 days after they start, the consumer told before the end', { full: false });
+    await page.keyboard.press('Escape');
+  }
+  const trial = (await api(page, '/backoffice/api/workspaces/showcase/subscriptions')).find?.((s) => s.plan_id === 'plan_showcase_trial');
+  if (trial) {
+    await go(page, `/backoffice/ws/showcase/subscriptions?open=${trial.id}`);
+    await shot(page, 'console-subscription-term', 'A subscription to a plan with a term — its end, from the term of its plan, moved by hand if need be', { full: false });
+  }
 
   await go(page, '/backoffice/ws/gitops/settings/catalogs');
   await shot(page, 'console-ws-catalogs', 'Workspace settings — remote catalogs');
@@ -617,6 +631,8 @@ async function portalTour(page) {
   await shot(page, 'portal-themed-catalogue', 'A themed portal — its catalogue, themed');
   await go(page, '/showcase/pages/guide');
   await shot(page, 'portal-themed-page', 'A themed portal — a page of its own, linked from its header');
+  await go(page, '/showcase/apis/forecasts/plans');
+  await shot(page, 'portal-plans-term', 'Portal — a plan with a term: 14 days, then it expires');
   // the preview link is the console's: signed in again as an administrator (the console tour ended as a consumer)
   await api(page, '/backoffice/api/auth/login', 'POST', ADMIN);
   const preview = await api(page, '/backoffice/api/workspaces/showcase/portal/preview', 'POST', {});

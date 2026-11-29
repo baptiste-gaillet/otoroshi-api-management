@@ -372,6 +372,14 @@
     "title": "A request to join — the answers and the motivation, accepted or rejected with a message"
   },
   {
+    "file": "console-plan-term.png",
+    "title": "Plan editor — a term: its subscriptions expire 14 days after they start, the consumer told before the end"
+  },
+  {
+    "file": "console-subscription-term.png",
+    "title": "A subscription to a plan with a term — its end, from the term of its plan, moved by hand if need be"
+  },
+  {
     "file": "console-ws-catalogs.png",
     "title": "Workspace settings — remote catalogs"
   },
@@ -578,6 +586,10 @@
   {
     "file": "portal-themed-page.png",
     "title": "A themed portal — a page of its own, linked from its header"
+  },
+  {
+    "file": "portal-plans-term.png",
+    "title": "Portal — a plan with a term: 14 days, then it expires"
   },
   {
     "file": "portal-templates-home.png",
