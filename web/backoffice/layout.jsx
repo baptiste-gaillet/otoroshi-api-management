@@ -49,6 +49,7 @@ function SearchPalette({ onClose }) {
           { kind: 'page', name: tr('APIs'), to: `/ws/${ws}/apis` },
           { kind: 'page', name: tr('Applications'), to: `/ws/${ws}/applications` },
           { kind: 'page', name: tr('Subscriptions to review'), to: `/ws/${ws}/subscriptions?status=pending` },
+          { kind: 'page', name: tr('Requests to join the portal'), to: `/ws/${ws}/settings/members?view=requests` },
           { kind: 'page', name: tr('Observability'), to: `/ws/${ws}/observability` },
           { kind: 'page', name: tr('Audit'), to: `/ws/${ws}/audit` },
           { kind: 'page', name: tr('Workspace settings'), to: `/ws/${ws}/settings` },
@@ -313,6 +314,7 @@ export function Layout({ children }) {
   const { navigate, path } = useRouter();
   const [search, setSearch] = useState(false);
   const [pending, setPending] = useState(0);
+  const [asking, setAsking] = useState(0);
   const [unread, setUnread] = useState(0);
   // the people of the workspace who answer the conversations of its portal
   const answers = ['admin', 'producer'].includes(workspace?.role) || user.is_admin;
@@ -336,6 +338,15 @@ export function Layout({ children }) {
       .get('/subscriptions?status=pending')
       .then((x) => setPending(x.length))
       .catch(() => {});
+    // the people who ask to join the portal, for its administrators
+    const askingNow = () =>
+      (workspace.role === 'admin' || user.is_admin) &&
+      wsApi(workspace.slug)
+        .get('/membership-requests?status=pending&limit=1')
+        .then((x) => setAsking(x.pending))
+        .catch(() => {});
+    askingNow();
+    window.addEventListener('apim:requests', askingNow);
     const unreadNow = () =>
       answers &&
       wsApi(workspace.slug)
@@ -345,7 +356,7 @@ export function Layout({ children }) {
     unreadNow();
     // a conversation read, or answered: counted again at once
     window.addEventListener('apim:messages', unreadNow);
-    return () => window.removeEventListener('apim:messages', unreadNow);
+    return () => (window.removeEventListener('apim:messages', unreadNow), window.removeEventListener('apim:requests', askingNow));
     // again on every page: a review made elsewhere takes it down
   }, [workspace?.slug, path]);
   const ws = workspace?.slug;
@@ -440,7 +451,7 @@ export function Layout({ children }) {
             <NavLink to={`/ws/${ws}/audit`} icon="audit">
               {tr('Audit')}
             </NavLink>
-            <NavLink to={`/ws/${ws}/settings`} icon="settings">
+            <NavLink to={`/ws/${ws}/settings`} icon="settings" count={asking} countTitle={tr('{0} people asking to join the portal', [asking])}>
               {tr('Workspace settings')}
             </NavLink>
           </>

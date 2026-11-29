@@ -25,11 +25,13 @@ function previewToken() {
 export const preview = previewToken();
 
 export function PortalProvider({ children }) {
-  const [state, setState] = useState({ loading: true, error: null, portal: null, workspace: null, user: null });
+  const [state, setState] = useState({ loading: true, error: null, portal: null, workspace: null, user: null, person: null, joining: null });
   const reload = useCallback(async () => {
     try {
       const data = await api.get(`/portal${preview ? `?preview=${encodeURIComponent(preview)}` : ''}`);
-      setState({ loading: false, error: null, ...data });
+      // `user` is a member of this portal; `person` whoever is signed in — a person waiting for
+      // approval, refused, or a member of another portal, is signed in and no member
+      setState({ loading: false, error: null, ...data, person: data.user, user: data.user?.role ? data.user : null });
       applyDesign(data.design, { preview: data.design?.preview ? preview : null });
       const title = pickLang(data.design?.texts?.title, document.documentElement.lang, data.portal?.defaultLanguage);
       if (title) document.title = title;

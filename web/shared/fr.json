@@ -133,5 +133,7 @@
   "plan": "plan",
   "application": "application",
   "subscription": "souscription",
-  "credential": "identifiant"
+  "credential": "identifiant",
+  "yes": "oui",
+  "no": "non"
 }

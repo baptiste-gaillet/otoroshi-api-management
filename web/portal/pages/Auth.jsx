@@ -3,11 +3,10 @@ import { Link, useQuery, useRouter } from '../../shared/router.jsx';
 import { Callout, Field, Input, errorMessage } from '../../shared/ui.jsx';
 import { api, runtime, usePortal } from '../context.jsx';
 import { pickLang, useT } from '../i18n.jsx';
+import { JoinQuestions, answered, safeNext, useJoinForm } from './Join.jsx';
 
-function safeNext(next) {
-  // only relative, in-portal destinations
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/apps';
-}
+// after signing in or up: a member goes on, a person who is not one goes to join the portal
+const after = (r, next) => (r?.joining && r.joining.status !== 'member' ? `/join${next ? `?next=${encodeURIComponent(next)}` : ''}` : safeNext(next));
 
 function AuthCard({ title, subtitle, children, footer }) {
   return (
@@ -42,9 +41,9 @@ export function SignIn() {
     setBusy(true);
     setError(null);
     try {
-      await api.post('/auth/login', { email, password });
+      const r = await api.post('/auth/login', { email, password });
       await reload();
-      navigate(safeNext(next));
+      navigate(after(r, next));
     } catch (err) {
       setError(err);
     } finally {
@@ -105,6 +104,10 @@ export function SignUp() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setForm({ ...form, [k]: v });
+  // the questions of the workspace, asked with the account
+  const join = useJoinForm().form;
+  const [answers, setAnswers] = useState({});
+  const [motivation, setMotivation] = useState('');
   if (!portal?.selfSignup)
     return (
       <AuthCard title={t('auth.signup.title')}>
@@ -119,9 +122,9 @@ export function SignUp() {
     setBusy(true);
     setError(null);
     try {
-      await api.post('/auth/signup', form);
+      const r = await api.post('/auth/signup', { ...form, answers, motivation });
       await reload();
-      navigate(safeNext(next));
+      navigate(after(r, next));
     } catch (err) {
       setError(err);
     } finally {
@@ -151,9 +154,11 @@ export function SignUp() {
         <Field label={t('auth.password')} hint={t('auth.password.hint')}>
           <Input type="password" value={form.password} onChange={set('password')} autoComplete="new-password" minLength={8} required aria-label={t('auth.password')} />
         </Field>
+        <JoinQuestions form={join} answers={answers} setAnswers={setAnswers} motivation={motivation} setMotivation={setMotivation} />
+        {join?.approval && <Callout kind="info">{t('auth.signup.approval')}</Callout>}
         {error && <Callout kind="negative">{errorMessage(error)}</Callout>}
-        <button className="btn primary" type="submit" disabled={busy}>
-          {busy ? <span className="spinner" /> : t('auth.submit.signup')}
+        <button className="btn primary" type="submit" disabled={busy || !join || !answered(join, answers, motivation)}>
+          {busy ? <span className="spinner" /> : join?.approval ? t('auth.submit.ask') : t('auth.submit.signup')}
         </button>
       </form>
     </AuthCard>

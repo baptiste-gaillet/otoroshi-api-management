@@ -1,7 +1,7 @@
 // One metadata mechanism, one screen: typed fields render the same way whatever their scope.
 import React from 'react';
 import { Field, Input, NumberInput, Select, Switch, TextArea } from './ui.jsx';
-import { language } from './i18n.jsx';
+import { language, tr } from './i18n.jsx';
 
 // a field in the language of the reader: its translation, or the label and help it was defined with
 export const localizedField = (f, lang = language()) => ({ ...f, label: f.translations?.[lang]?.label || f.label, help: f.translations?.[lang]?.help || f.help });
@@ -63,12 +63,13 @@ export function MetadataView({ fields: all = [], values = {}, lang }) {
   const shown = fields.filter((f) => values?.[f.key] !== undefined);
   const extra = Object.keys(values || {}).filter((k) => !fields.some((f) => f.key === k));
   if (!shown.length && !extra.length) return null;
+  const shownValue = (f, v) => (f.type === 'boolean' ? (v === true || v === 'true' ? tr('yes') : tr('no')) : String(v));
   return (
     <dl className="kv">
       {shown.map((f) => (
         <React.Fragment key={f.key}>
           <dt>{f.label}</dt>
-          <dd>{String(values[f.key])}</dd>
+          <dd>{shownValue(f, values[f.key])}</dd>
         </React.Fragment>
       ))}
       {extra.map((k) => (

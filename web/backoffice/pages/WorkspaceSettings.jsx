@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Link, useRouter } from '../../shared/router.jsx';
-import { Badge, Callout, DiffView, Empty, Field, FileButton, Icon, Input, Loader, Modal, NumberInput, Select, Setting, StatusBadge, Switch, TagsInput, TextArea, errorMessage, useConfirm, useLoad, useToast } from '../../shared/ui.jsx';
+import { Link, useQuery, useRouter } from '../../shared/router.jsx';
+import { Badge, Callout, DiffView, Drawer, Empty, Field, FileButton, Icon, Input, Loader, Modal, NumberInput, Seg, Select, Setting, StatusBadge, Switch, TagsInput, TextArea, errorMessage, useConfirm, useLoad, useToast } from '../../shared/ui.jsx';
 import { CodeEditor } from '../../shared/code-editor.jsx';
-import { fmtRelative } from '../../shared/lib.js';
+import { fmtDate, fmtRelative } from '../../shared/lib.js';
 import { useWs, useMetadataFields } from '../context.jsx';
-import { MetadataForm } from '../../shared/metadata.jsx';
+import { MetadataForm, MetadataView } from '../../shared/metadata.jsx';
 import { PageHead } from '../layout.jsx';
-import { ListToolbar, Pager, useLocalPaging } from '../../shared/lists.jsx';
+import { ListToolbar, Pager, useLocalPaging, usePaging } from '../../shared/lists.jsx';
 import { tr, Tr } from '../../shared/i18n.jsx';
 import { PaymentsSettings } from './Payments.jsx';
 import { WorkspaceEmail } from './Email.jsx';
@@ -64,11 +64,52 @@ function General() {
   );
 }
 
+// the members of the workspace, and the people who ask to join its portal — the requests, for its
+// administrators only
 function Members() {
+  const { isAdmin } = useWs();
+  const [params, setParams] = useQuery();
+  const view = isAdmin && params.get('view') === 'requests' ? 'requests' : 'members';
+  const request = params.get('request');
+  const member = params.get('member');
+  return (
+    <div className="col gap-16">
+      {isAdmin && (
+        <Seg
+          value={view}
+          onChange={(v) => setParams({ view: v === 'members' ? null : v, request: null, member: null, members_page: null, requests_page: null })}
+          options={[
+            { value: 'members', label: tr('Members') },
+            { value: 'requests', label: <RequestsLabel /> },
+          ]}
+        />
+      )}
+      {view === 'members' ? <MemberList /> : <RequestList />}
+      {request && isAdmin && <RequestDrawer id={request} onClose={() => setParams({ request: null })} />}
+      {member && isAdmin && <MemberDrawer id={member} onClose={() => setParams({ member: null })} />}
+    </div>
+  );
+}
+
+// the requests waiting, counted beside their tab
+function RequestsLabel() {
+  const { wapi, slug } = useWs();
+  const state = useLoad(() => wapi.get('/membership-requests?status=pending&limit=1'), [slug]);
+  const n = state.data?.pending || 0;
+  return (
+    <span className="row" style={{ gap: 6 }}>
+      {tr('Requests to join')}
+      {n > 0 && <span className="count">{n}</span>}
+    </span>
+  );
+}
+
+function MemberList() {
   const { wapi, slug, isAdmin } = useWs();
   const toast = useToast();
+  const [, setParams] = useQuery();
   const state = useLoad(() => wapi.get('/members'), [slug]);
-  const membersPage = useLocalPaging(state.data, { prefix: 'members', size: 25, text: (m) => `${m.name} ${m.email} ${m.role} ${(m.tags || []).join(' ')}` });
+  const membersPage = useLocalPaging(state.data, { prefix: 'members', size: 25, text: (m) => `${m.name} ${m.email} ${m.role} ${(m.tags || []).join(' ')} ${Object.values(m.metadata || {}).join(' ')}` });
   const [invite, setInvite] = useState({ email: '', role: 'producer' });
   return (
     <div className="col gap-16">
@@ -99,7 +140,7 @@ function Members() {
         </div>
       </div>
       )}
-      <ListToolbar paging={membersPage} placeholder={tr('search members, emails, roles, tags')} onReload={state.reload} loading={state.loading} />
+      <ListToolbar paging={membersPage} placeholder={tr('search members, emails, roles, tags, answers')} onReload={state.reload} loading={state.loading} />
       <Loader state={state}>
         {() =>
           membersPage.items.length ? (
@@ -118,7 +159,13 @@ function Members() {
                 {membersPage.items.map((m) => (
                   <tr key={m.id}>
                     <td>
-                      <div className="bold">{m.name}</div>
+                      {isAdmin ? (
+                        <button className="plain-button link bold" style={{ width: 'auto', textAlign: 'left' }} onClick={() => setParams({ member: m.id })}>
+                          {m.name}
+                        </button>
+                      ) : (
+                        <div className="bold">{m.name}</div>
+                      )}
                       <div className="faint tiny">{m.email}</div>
                     </td>
                     <td>
@@ -172,6 +219,260 @@ function Members() {
         }
       </Loader>
     </div>
+  );
+}
+
+const REQUEST_STATUS = { pending: 'pending', accepted: 'active', rejected: 'rejected' };
+const requestBadge = (r) => <StatusBadge status={REQUEST_STATUS[r.status] || r.status} label={r.status === 'rejected' && r.blocked ? tr('rejected for good') : tr(r.status)} />;
+
+// the people who ask to join the portal: searched and paged on the server, the waiting ones first
+function RequestList() {
+  const { wapi, slug } = useWs();
+  const [params, setParams] = useQuery();
+  const status = params.has('status') ? params.get('status') : 'pending';
+  const page = usePaging({ prefix: 'requests', size: 25 });
+  const state = useLoad(() => wapi.get(`/membership-requests?${page.query}${status ? `&status=${status}` : ''}`), [slug, page.key, status]);
+  const fields = useMetadataFields('member');
+  return (
+    <div className="col gap-16">
+      <ListToolbar paging={page} placeholder={tr('search people, answers, motivations')} onReload={state.reload} loading={state.loading}>
+        <Select
+          value={status}
+          onChange={(v) => setParams({ status: v, requests_page: null })}
+          options={[
+            { value: 'pending', label: tr('Waiting') },
+            { value: 'accepted', label: tr('Accepted') },
+            { value: 'rejected', label: tr('Rejected') },
+            { value: '', label: tr('All requests') },
+          ]}
+          aria-label={tr('filter by status')}
+          style={{ width: 180 }}
+        />
+      </ListToolbar>
+      <Loader state={state}>
+        {(d) =>
+          d.items.length ? (
+            <div className="card">
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>{tr('Person')}</th>
+                      <th>{tr('Answers')}</th>
+                      <th>{tr('Status')}</th>
+                      <th>{tr('Asked')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {d.items.map((r) => (
+                      <tr key={r.id} className="clickable" onClick={() => setParams({ request: r.id })}>
+                        <td>
+                          <div className="bold">{r.name}</div>
+                          <div className="faint tiny">
+                            {r.email}
+                            {r.via === 'oidc' ? ` · ${tr('identity provider')}` : ''}
+                          </div>
+                        </td>
+                        <td className="small" style={{ maxWidth: 360 }}>
+                          <div className="ellipsis">{fields.filter((f) => r.answers?.[f.key] !== undefined).map((f) => `${f.label}: ${f.type === 'boolean' ? (r.answers[f.key] ? tr('yes') : tr('no')) : r.answers[f.key]}`).join(' · ') || <span className="faint">—</span>}</div>
+                          {r.motivation && <div className="faint tiny ellipsis">{r.motivation}</div>}
+                        </td>
+                        <td>{requestBadge(r)}</td>
+                        <td className="small muted">{fmtRelative(r.created_at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pager paging={page} total={d.total} />
+            </div>
+          ) : (
+            <div className="card">
+              <Empty title={page.q ? tr('No request matches') : status === 'pending' ? tr('No request waiting') : tr('No request')} icon="users" />
+            </div>
+          )
+        }
+      </Loader>
+    </div>
+  );
+}
+
+// a request: who asks, what they answered, their earlier requests; accepted, or rejected with a
+// message — the person may ask again after the delay of the portal, or never
+function RequestDrawer({ id, onClose }) {
+  const { wapi, ws } = useWs();
+  const toast = useToast();
+  const state = useLoad(() => wapi.get(`/membership-requests/${id}`), [id]);
+  const fields = useMetadataFields('member');
+  const [message, setMessage] = useState('');
+  const [retry, setRetry] = useState('delay');
+  const [busy, setBusy] = useState(false);
+  const days = ws.portal?.joining?.retryAfterDays || 7;
+  const act = async (action, body, label) => {
+    setBusy(true);
+    try {
+      await wapi.post(`/membership-requests/${id}/${action}`, body);
+      toast(label);
+      setMessage('');
+      state.reload();
+      window.dispatchEvent(new Event('apim:requests'));
+    } catch (e) {
+      toast(errorMessage(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Drawer title={tr('Request to join')} subtitle={id} onClose={onClose}>
+      <Loader state={state}>
+        {(r) => (
+          <>
+            <div className="row">
+              <div className="grow">
+                <div className="bold">{r.name}</div>
+                <div className="muted small">{r.email}</div>
+              </div>
+              {requestBadge(r)}
+            </div>
+            <dl className="kv">
+              <dt>{tr('Asked')}</dt>
+              <dd>{fmtDate(r.created_at)}</dd>
+              <dt>{tr('Came')}</dt>
+              <dd>{r.via === 'oidc' ? tr('through the identity provider') : tr('with an account of the portal')}</dd>
+              {r.decided_at && (
+                <>
+                  <dt>{tr('Decided')}</dt>
+                  <dd>
+                    <Tr text={'{0} by {1}'} args={[fmtDate(r.decided_at), r.decided_by || tr('an administrator')]} />
+                  </dd>
+                </>
+              )}
+              {r.status === 'rejected' && (
+                <>
+                  <dt>{tr('Asks again')}</dt>
+                  <dd>{r.blocked ? tr('never') : <Tr text={'from {0}'} args={[fmtDate(r.retry_at)]} />}</dd>
+                </>
+              )}
+              {r.member && (
+                <>
+                  <dt>{tr('Member')}</dt>
+                  <dd>{r.member}</dd>
+                </>
+              )}
+            </dl>
+            {/* what the decision is based on, kept with it */}
+            <div className="panel col gap-6">
+              <div className="label">{tr('Answers')}</div>
+              {Object.keys(r.answers || {}).length ? <MetadataView fields={fields} values={r.answers} /> : <p className="faint small">{tr('No answer: the portal asked no question.')}</p>}
+              {r.motivation ? <p style={{ whiteSpace: 'pre-wrap' }}>{r.motivation}</p> : null}
+            </div>
+            {r.message && (
+              <div className="panel col gap-6">
+                <div className="label">{tr('Message to the person')}</div>
+                <p style={{ whiteSpace: 'pre-wrap' }}>{r.message}</p>
+              </div>
+            )}
+            {['pending', 'rejected'].includes(r.status) && (
+              <div className="card flat">
+                <div className="card-body col">
+                  <Field label={tr('Message to the person')} hint={tr('optional, sent with the decision')}>
+                    <TextArea value={message} onChange={setMessage} rows={2} />
+                  </Field>
+                  {r.status === 'pending' && (
+                    <Field label={tr('If rejected')}>
+                      <Select
+                        value={retry}
+                        onChange={setRetry}
+                        options={[
+                          { value: 'delay', label: tr('they may ask again in {0} days', [days]) },
+                          { value: 'never', label: tr('they may not ask again') },
+                        ]}
+                      />
+                    </Field>
+                  )}
+                  <div className="row">
+                    <button className="btn primary" disabled={busy} onClick={() => act('accept', { message }, tr('Request accepted: a consumer of the workspace'))}>
+                      <Icon name="check" /> {r.status === 'rejected' ? tr('Accept after all') : tr('Accept')}
+                    </button>
+                    {r.status === 'pending' && (
+                      <button className="btn danger" disabled={busy} onClick={() => act('reject', { message, retry }, tr('Request rejected'))}>
+                        <Icon name="x" /> {tr('Reject')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+            {r.history.length > 0 && (
+              <div className="col gap-6">
+                <div className="label">{tr('Earlier requests')}</div>
+                {r.history.map((h) => (
+                  <div key={h.id} className="panel col gap-4">
+                    <div className="row">
+                      <span className="small grow">{fmtDate(h.created_at)}</span>
+                      {requestBadge(h)}
+                    </div>
+                    {h.message && <p className="small muted" style={{ whiteSpace: 'pre-wrap' }}>{h.message}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </Loader>
+    </Drawer>
+  );
+}
+
+// a member: their answers on the way in, the member fields the administrators fill
+function MemberDrawer({ id, onClose }) {
+  const { wapi, slug } = useWs();
+  const toast = useToast();
+  const state = useLoad(() => wapi.get('/members'), [slug, id]);
+  const fields = useMetadataFields('member');
+  const [meta, setMeta] = useState(null);
+  return (
+    <Drawer title={tr('Member')} subtitle={id} onClose={onClose}>
+      <Loader state={state}>
+        {(list) => {
+          const m = list.find((x) => x.id === id);
+          if (!m) return <Empty title={tr('Not a member of this workspace')} icon="users" />;
+          return (
+            <>
+              <div>
+                <div className="bold">{m.name}</div>
+                <div className="muted small">
+                  {m.email} · {m.role}
+                </div>
+              </div>
+              <div className="panel col gap-6">
+                <div className="label">{tr('Metadata')}</div>
+                <p className="faint small">{tr('The fields marked for the portal are asked to the people who join it; the others are filled here.')}</p>
+                <MetadataForm fields={fields} values={meta || m.metadata} onChange={setMeta} emptyHint={<p className="faint small">{tr('No member field: Workspace settings › Metadata declares them.')}</p>} />
+                {meta && (
+                  <button
+                    className="btn sm primary"
+                    style={{ alignSelf: 'flex-start' }}
+                    onClick={async () => {
+                      try {
+                        await wapi.put(`/members/${id}/metadata`, meta);
+                        setMeta(null);
+                        toast(tr('Metadata saved'));
+                        state.reload();
+                      } catch (e) {
+                        toast(errorMessage(e), 'error');
+                      }
+                    }}
+                  >
+                    {tr('Save metadata')}
+                  </button>
+                )}
+              </div>
+            </>
+          );
+        }}
+      </Loader>
+    </Drawer>
   );
 }
 
@@ -395,6 +696,7 @@ const SCOPES = [
   ['plan', 'Plan'],
   ['subscription', 'Subscription'],
   ['application', 'Application'],
+  ['member', 'Member'],
 ];
 const TYPES = ['string', 'text', 'number', 'boolean', 'date', 'url', 'email', 'enum'];
 
@@ -579,8 +881,12 @@ function MetadataSettings() {
                 })}
                 <div className="row gap-24">
                   <Switch checked={editing.required} onChange={(v) => setEditing({ ...editing, required: v })} label={tr('Required')} />
-                  {['subscription', 'application'].includes(editing.scope) && (
-                    <Switch checked={editing.portal} onChange={(v) => setEditing({ ...editing, portal: v })} label={editing.scope === 'subscription' ? tr('Asked in the request form') : tr('Filled by the consumer')} />
+                  {['subscription', 'application', 'member'].includes(editing.scope) && (
+                    <Switch
+                      checked={editing.portal}
+                      onChange={(v) => setEditing({ ...editing, portal: v })}
+                      label={editing.scope === 'subscription' ? tr('Asked in the request form') : editing.scope === 'member' ? tr('Asked to the people who join the portal') : tr('Filled by the consumer')}
+                    />
                   )}
                 </div>
               </Modal>

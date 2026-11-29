@@ -11,7 +11,7 @@ import { fmtBytes, fmtDate, fmtRelative } from '../../shared/lib.js';
 import { ListToolbar, Pager, useLocalPaging, usePaging } from '../../shared/lists.jsx';
 import { PORTAL_TAGS, PORTAL_VARIABLES } from '../../shared/portal-tags.js';
 import { tr, Tr } from '../../shared/i18n.jsx';
-import { useWs } from '../context.jsx';
+import { useMetadataFields, useWs } from '../context.jsx';
 import { PageHead } from '../layout.jsx';
 
 // ---------------------------------------------------------------- helpers
@@ -320,6 +320,57 @@ function PublishModal({ data, onClose, onDone }) {
 
 // ---------------------------------------------------------------- settings: live, not designed
 
+// who joins the portal: at once, or once an administrator accepts them; the questions they answer —
+// the member fields marked for the portal, a motivation —; how soon a refused person asks again
+function PortalJoining({ joining = {}, onChange, oidc, L, ro }) {
+  const { slug } = useWs();
+  const fields = useMetadataFields('member').filter((f) => f.portal);
+  const j = joining || {};
+  const set = (patch) => onChange({ ...j, ...patch });
+  const m = j.motivation || {};
+  const setM = (patch) => set({ motivation: { ...m, ...patch } });
+  const asks = fields.length > 0 || m.enabled;
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3 className="grow">{tr('New members')}</h3>
+        {m.enabled && <LangSeg L={L} missing={(l) => lacks(m.prompt, l, L.def)} />}
+      </div>
+      <fieldset disabled={ro} className="ro-fieldset card-body">
+        <Setting label={tr('Approval')} help={tr('a person who joins the portal for the first time — by signing up, with an account of the installation, through the identity provider — waits until an administrator of the workspace accepts them: signed in, they see the public APIs, and create no application. The members added by an administrator never wait.')}>
+          <Switch checked={!!j.approval} onChange={(v) => set({ approval: v })} label={tr('New members wait for approval')} />
+          {j.approval && (
+            <label className="row small" style={{ gap: 8 }}>
+              <NumberInput value={j.retryAfterDays} onChange={(v) => set({ retryAfterDays: v })} placeholder="7" min={1} max={365} style={{ width: 100 }} aria-label={tr('days before a refused person asks again')} />
+              <span className="muted">{tr('days before a refused person may ask again — never while a request waits')}</span>
+            </label>
+          )}
+        </Setting>
+        {oidc?.enabled && (j.approval || asks) && (
+          <Setting label={tr('Identity provider')} help={tr('the identity provider vouches for who a person is, not for their access: off, its people answer the form and wait like the others')}>
+            <Switch checked={!!j.identityProviderExempt} onChange={(v) => set({ identityProviderExempt: v })} label={tr('Its people join at once, as before: no form, no review')} />
+          </Setting>
+        )}
+        <Setting label={tr('Questions')} help={<Tr text={'what the portal asks the people who join, kept with their membership: the member fields marked for the portal ({0}), and a motivation'} args={[<Link key="m" to={`/ws/${slug}/settings/metadata`} className="link">{tr('Workspace settings › Metadata')}</Link>]} />}>
+          <div className="muted small">{fields.length ? fields.map((f) => `${f.label}${f.required ? ' *' : ''}`).join(' · ') : tr('No member field for the portal')}</div>
+          <Switch checked={!!m.enabled} onChange={(v) => setM({ enabled: v })} label={tr('Ask for a motivation')} />
+          {m.enabled && (
+            <>
+              <Switch checked={!!m.required} onChange={(v) => setM({ required: v })} label={tr('Required')} />
+              <Input
+                value={loc(m.prompt, L.def)[L.lang] || ''}
+                onChange={(v) => setM({ prompt: withText(m.prompt, L.lang, v, L.def) })}
+                placeholder={L.lang !== L.def && loc(m.prompt, L.def)[L.def] ? loc(m.prompt, L.def)[L.def] : tr('Why do you want to join this portal?')}
+                aria-label={tr('the question of the motivation ({0})', [L.lang])}
+              />
+            </>
+          )}
+        </Setting>
+      </fieldset>
+    </div>
+  );
+}
+
 // the categories of the catalogue: the editorial axis of the discovery, a slug and a name per language
 function PortalCategories({ categories, onChange, L, ro }) {
   const update = (i, patch) => onChange(categories.map((c, j) => (j === i ? { ...c, ...patch } : c)));
@@ -359,7 +410,7 @@ function PortalCategories({ categories, onChange, L, ro }) {
 }
 
 // the settings of the portal that are not its design: they apply at once, never by version
-const LIVE = ['languages', 'defaultLanguage', 'selfSignup', 'localLogin', 'oidc', 'discovery', 'categories', 'usageHistoryDays'];
+const LIVE = ['languages', 'defaultLanguage', 'selfSignup', 'localLogin', 'oidc', 'discovery', 'categories', 'usageHistoryDays', 'joining'];
 
 function LiveSettings() {
   const { wapi, ws, session, isAdmin } = useWs();
@@ -396,10 +447,10 @@ function LiveSettings() {
             <TagsInput value={p.languages || []} onChange={set('languages')} />
             <Select value={def} onChange={set('defaultLanguage')} options={languages.map((l) => ({ value: l, label: tr('default: {0}', [l]) }))} />
           </Setting>
-          <Setting label={tr('Self signup')} help={tr('anyone can create an account and get a key on public plans')}>
+          <Setting label={tr('Self signup')} help={tr('anyone can create an account and join the portal — at once, or once accepted (New members, below)')}>
             <Switch checked={p.selfSignup} onChange={set('selfSignup')} />
           </Setting>
-          <Setting label={tr('Identity provider')} help={tr('One IdP per portal: the people of this workspace sign in with it and join as consumers. Redirect uri: {0}/front/api/auth/oidc/callback', [String(ws.portal_url || '').replace(/\/$/, '')])}>
+          <Setting label={tr('Identity provider')} help={tr('One IdP per portal: the people of this workspace sign in with it and join as consumers — or ask to, when new members wait for approval. Redirect uri: {0}/front/api/auth/oidc/callback', [String(ws.portal_url || '').replace(/\/$/, '')])}>
             <Switch checked={p.oidc?.enabled} onChange={(v) => set('oidc')({ ...p.oidc, enabled: v })} label={tr('Sign in with an OpenID Connect provider')} />
             {p.oidc?.enabled && (
               <>
@@ -422,6 +473,7 @@ function LiveSettings() {
           </Setting>
         </fieldset>
       </div>
+      <PortalJoining joining={p.joining} onChange={set('joining')} oidc={p.oidc} L={L} ro={ro} />
       <PortalCategories categories={p.categories || []} onChange={set('categories')} L={L} ro={ro} />
       {!ro && (
         <div className="row">

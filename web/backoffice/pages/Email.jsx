@@ -42,6 +42,9 @@ export const KIND_LABELS = () => ({
   'webhook.disabled': tr('a webhook turned off'),
   'message.reply': tr('an answer to a message'),
   'message.received': tr('a message from a person of the portal'),
+  'membership.request': tr('a person who asks to join the portal'),
+  'membership.accept': tr('a request to join accepted'),
+  'membership.reject': tr('a request to join declined'),
 });
 
 // ---------------------------------------------------------------- the transport of the installation

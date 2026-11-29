@@ -6,12 +6,13 @@ import { MiniPager, SearchInput } from '../shared/lists.jsx';
 import { usePortal } from './context.jsx';
 import { useI18n, windowLabel } from './i18n.jsx';
 
+// a page of the members: a person signed in who is not one goes to join the portal first
 export function RequireUser({ children }) {
-  const { user, loading } = usePortal();
+  const { user, person, loading } = usePortal();
   const { navigate, path, search } = useRouter();
   useEffect(() => {
-    if (!loading && !user) navigate(`/signin?next=${encodeURIComponent(path + (search || ''))}`, { replace: true });
-  }, [loading, user]);
+    if (!loading && !user) navigate(`${person ? '/join' : '/signin'}?next=${encodeURIComponent(path + (search || ''))}`, { replace: true });
+  }, [loading, user, person]);
   if (!user) return <Loading />;
   return children;
 }

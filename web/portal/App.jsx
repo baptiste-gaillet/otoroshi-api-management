@@ -11,6 +11,7 @@ import { Home } from './pages/Home.jsx';
 import { Catalogue } from './pages/Catalogue.jsx';
 import { ApiPage } from './pages/ApiPage.jsx';
 import { SignIn, SignUp } from './pages/Auth.jsx';
+import { Join, JoinBanner } from './pages/Join.jsx';
 import { Apps, AppDetail } from './pages/Apps.jsx';
 import { Messages } from './pages/Messages.jsx';
 import { Usage } from './pages/Usage.jsx';
@@ -183,7 +184,7 @@ function NotificationsMenu() {
 }
 
 function UserMenu() {
-  const { user, signOut } = usePortal();
+  const { user: member, person: user, signOut } = usePortal();
   const { t } = useI18n();
   const { navigate } = useRouter();
   if (!user)
@@ -211,18 +212,26 @@ function UserMenu() {
         <div className="bold ellipsis">{user.name}</div>
         <div className="muted small ellipsis">{user.email}</div>
       </div>
-      <MenuItem icon="apps" onClick={() => navigate('/apps')}>
-        {t('nav.apps')}
-      </MenuItem>
-      <MenuItem icon="chart" onClick={() => navigate('/usage')}>
-        {t('nav.usage')}
-      </MenuItem>
-      <MenuItem icon="inbox" onClick={() => navigate('/messages')}>
-        {t('nav.messages')}
-      </MenuItem>
-      <MenuItem icon="users" onClick={() => navigate('/teams')}>
-        {t('nav.teams')}
-      </MenuItem>
+      {member ? (
+        <>
+          <MenuItem icon="apps" onClick={() => navigate('/apps')}>
+            {t('nav.apps')}
+          </MenuItem>
+          <MenuItem icon="chart" onClick={() => navigate('/usage')}>
+            {t('nav.usage')}
+          </MenuItem>
+          <MenuItem icon="inbox" onClick={() => navigate('/messages')}>
+            {t('nav.messages')}
+          </MenuItem>
+          <MenuItem icon="users" onClick={() => navigate('/teams')}>
+            {t('nav.teams')}
+          </MenuItem>
+        </>
+      ) : (
+        <MenuItem icon="users" onClick={() => navigate('/join')}>
+          {t('join.banner.action')}
+        </MenuItem>
+      )}
       <MenuItem
         icon="logout"
         onClick={async () => {
@@ -247,7 +256,7 @@ function NavLink({ to, children, onClick }) {
 }
 
 function Shell() {
-  const { portal, design, workspace, user } = usePortal();
+  const { portal, design, workspace, user, person } = usePortal();
   const portalText = usePortalText(portal);
   const title = portalText(design?.texts?.title);
   const logo = assetUrl(design?.theme?.logo, design);
@@ -302,7 +311,7 @@ function Shell() {
           </nav>
           <div className="spacer" />
           <div className="row gap-6">
-            {user && <NotificationsMenu />}
+            {person && <NotificationsMenu />}
             <LangMenu />
             <ThemeMenu />
             <UserMenu />
@@ -312,6 +321,7 @@ function Shell() {
           </div>
         </div>
       </header>
+      <JoinBanner />
       <main id="main" className="pt-main">
         <Routes
           routes={[
@@ -329,6 +339,7 @@ function Shell() {
             ['/apis/:api/events', (p) => <ApiPage id={p.api} tab="events" />],
             ['/signin', () => <SignIn />],
             ['/signup', () => <SignUp />],
+            ['/join', () => <Join />],
             ['/apps', () => <Apps />],
             ['/messages', () => <Messages />],
             ['/messages/:id', (p) => <Messages id={p.id} />],

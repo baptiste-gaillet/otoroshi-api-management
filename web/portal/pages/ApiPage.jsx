@@ -458,6 +458,7 @@ function Reference({ a }) {
 
 export function PlanCard({ plan, onSubscribe, user }) {
   const { t, lang } = useI18n();
+  const { person } = usePortal();
   return (
     <div className="card pt-plan">
       <div className="card-body col gap-16" style={{ height: '100%' }}>
@@ -517,7 +518,7 @@ export function PlanCard({ plan, onSubscribe, user }) {
         <div className="spacer" />
         {plan.subscribable ? (
           <button className="btn primary" onClick={() => onSubscribe(plan)}>
-            {user ? t('api.subscribe') : t('api.signinToSubscribe')}
+            {user ? t('api.subscribe') : person ? t('api.joinToSubscribe') : t('api.signinToSubscribe')}
           </button>
         ) : (
           <button className="btn" disabled>
@@ -531,7 +532,7 @@ export function PlanCard({ plan, onSubscribe, user }) {
 
 function Plans({ a }) {
   const { t } = useI18n();
-  const { user } = usePortal();
+  const { user, person } = usePortal();
   const { navigate, path } = useRouter();
   const [params, setParams] = useQuery();
   const wanted = params.get('subscribe');
@@ -545,7 +546,7 @@ function Plans({ a }) {
   }, [wanted, user, a.plans]);
   const onSubscribe = (p) => {
     if (!user) {
-      navigate(`/signin?next=${encodeURIComponent(`${path}?subscribe=${p.id}`)}`);
+      navigate(`${person ? '/join' : '/signin'}?next=${encodeURIComponent(`${path}?subscribe=${p.id}`)}`);
       return;
     }
     setPlan(p);
