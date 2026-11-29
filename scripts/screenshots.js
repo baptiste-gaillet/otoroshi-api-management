@@ -487,11 +487,18 @@ async function consoleTour(page) {
   // a viewer: the dashboards and the reports, nothing else
   const known = await api(page, `/backoffice/api/users?q=${encodeURIComponent(VIEWER.email)}`);
   const viewer = known?.items?.find((u) => u.email === VIEWER.email) || (await api(page, '/backoffice/api/users', 'POST', VIEWER));
-  await api(page, `/backoffice/api/workspaces/${WS}/members`, 'POST', { user_id: viewer.id, role: 'viewer' });
+  // in two workspaces: the selector of the sidebar goes from one to the other
+  for (const w of [WS, 'gitops']) await api(page, `/backoffice/api/workspaces/${w}/members`, 'POST', { user_id: viewer.id, role: 'viewer' });
   await api(page, '/backoffice/api/auth/logout', 'POST', {});
   await api(page, '/backoffice/api/auth/login', 'POST', VIEWER);
   await go(page, `/backoffice/ws/${WS}`);
-  await shot(page, 'console-viewer', 'A viewer — someone of the business: the dashboards of usage and the reports, nothing else', { full: false });
+  await shot(page, 'console-viewer', 'A viewer — someone of the business: the dashboards of usage and the reports of its workspaces, nothing else', { full: false });
+  await page.keyboard.down('Control');
+  await page.keyboard.press('k');
+  await page.keyboard.up('Control');
+  await page.keyboard.type('book');
+  await shot(page, 'console-viewer-search', 'The search of a viewer — an API, a plan, an application leads to its dashboards', { full: false });
+  await page.keyboard.press('Escape');
   await api(page, '/backoffice/api/auth/logout', 'POST', {});
   await api(page, '/backoffice/api/auth/login', 'POST', ADMIN);
   // a consumer who signs in to the console is sent to its portal

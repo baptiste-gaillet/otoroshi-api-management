@@ -441,7 +441,11 @@
   },
   {
     "file": "console-viewer.png",
-    "title": "A viewer — someone of the business: the dashboards of usage and the reports, nothing else"
+    "title": "A viewer — someone of the business: the dashboards of usage and the reports of its workspaces, nothing else"
+  },
+  {
+    "file": "console-viewer-search.png",
+    "title": "The search of a viewer — an API, a plan, an application leads to its dashboards"
   },
   {
     "file": "console-consumer.png",

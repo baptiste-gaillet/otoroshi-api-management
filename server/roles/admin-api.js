@@ -1496,9 +1496,21 @@ r.post('/workspaces/:ws/drift', async ({ ctx, params }) => {
 });
 
 r.get('/workspaces/:ws/search', async ({ ctx, params, query }) => {
-  const c = await ws(ctx, params);
+  const c = await ws(ctx, params, VIEW);
   const q = `%${(query.get('q') || '').toLowerCase()}%`;
   const wsId = c.workspace.id;
+  // a viewer finds the apis, their plans, the applications and the teams by name — what its dashboards
+  // and its reports are filtered on —, not the subscriptions nor the client ids
+  if (c.role === 'viewer' && !ctx.user?.is_admin) {
+    const scope = await analytics.scope(wsId);
+    const has = (name) => String(name || '').toLowerCase().includes((query.get('q') || '').toLowerCase());
+    return [
+      ...scope.apis.filter((a) => has(a.name)).slice(0, 8).map((a) => ({ id: a.id, name: a.name, version: a.version, kind: 'api' })),
+      ...scope.apis.flatMap((a) => a.plans.filter((p) => has(p.name)).map((p) => ({ id: p.id, name: p.name, api_id: a.id, api_name: a.name, version: a.version, kind: 'plan' }))).slice(0, 8),
+      ...scope.applications.filter((a) => has(a.name)).slice(0, 8).map((a) => ({ id: a.id, name: a.name, kind: 'application' })),
+      ...scope.teams.filter((t) => !t.personal && has(t.name)).slice(0, 5).map((t) => ({ id: t.id, name: t.name, kind: 'team' })),
+    ];
+  }
   const [a, apps, subs, teams] = await Promise.all([
     db`select id, name, version, 'api' as kind from apis where workspace_id = ${wsId} and (lower(name) like ${q} or lower(slug) like ${q} or tags::text ilike ${q}) limit 8`,
     db`select id, name, 'application' as kind from applications where workspace_id = ${wsId} and (lower(name) like ${q} or lower(coalesce(client_id, '')) like ${q}) limit 8`,

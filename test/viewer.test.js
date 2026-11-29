@@ -49,6 +49,9 @@ beforeAll(async () => {
   const user = await admin('POST', '/users', VIEWER);
   state.user = user.id;
   await admin('POST', ws('/members'), { user_id: user.id, role: 'viewer' });
+  // a viewer of a second workspace too
+  await admin('POST', '/workspaces', { name: `Viewer B ${RUN}`, slug: `${WS}-b` });
+  await admin('POST', `/workspaces/${WS}-b/members`, { user_id: user.id, role: 'viewer' });
   // a session of the console, and a personal token made from it
   const login = await fetch(`${ROOT}/backoffice/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: VIEWER.email, password: VIEWER.password }) });
   state.cookie = login.headers.get('set-cookie').split(';')[0];
@@ -60,6 +63,7 @@ afterAll(async () => {
   try {
     await admin('DELETE', ws(`/apis/${state.api}`));
     await admin('DELETE', `/workspaces/${WS}`);
+    await admin('DELETE', `/workspaces/${WS}-b`);
     if (state.user) await admin('DELETE', `/users/${state.user}`);
   } catch (e) {
     console.error('cleanup', e.message);
@@ -90,11 +94,21 @@ describe('a viewer', () => {
     expect((await fetch(`${ROOT}/backoffice/api${ws('/reports/usage?period=last-month')}`, { headers: { cookie: state.cookie } })).status).toBe(200);
   });
 
+  test('searches the apis, plans, applications and teams by name: nothing else', async () => {
+    const found = (await viewer('GET', ws('/search?q=b'))).body;
+    expect(found.map((x) => [x.kind, x.name])).toEqual([['api', 'Books']]);
+    expect((await viewer('GET', ws('/search?q=shelf'))).body.map((x) => [x.kind, x.name])).toEqual([['application', 'Shelf']]);
+    // the subscriptions and the client ids are not found by a viewer
+    const sub = await admin('GET', ws(`/subscriptions/${state.sub}`));
+    expect((await viewer('GET', ws(`/search?q=${state.sub.slice(4, 14)}`))).body).toEqual([]);
+    expect((await viewer('GET', ws(`/search?q=${sub.credentials[0].client_id}`))).body).toEqual([]);
+    expect((await admin('GET', ws(`/search?q=${sub.credentials[0].client_id}`))).map((x) => x.kind)).toContain('credential');
+  });
+
   test('reads nothing else: no request log, no security event, no draft, no credential, no setting', async () => {
     const refused = [
       '',
       '/home',
-      '/search?q=books',
       '/apis',
       `/apis/${state.api}`,
       `/apis/${state.api}/document`,
@@ -170,6 +184,21 @@ describe.skipIf(!UI)('in the console', () => {
       // the home of a viewer is the dashboards
       expect(new URL(home.url()).pathname).toBe(`/backoffice/ws/${WS}/observability`);
       expect(await texts(home, '.sidebar .navlink')).toEqual(['Observability', 'Reports']);
+      // its workspaces, from the selector of the sidebar
+      await home.click('.ws-switch');
+      await Bun.sleep(200);
+      expect((await texts(home, 'button')).filter((t) => t.startsWith('Viewer')).sort()).toEqual([`Viewer B ${RUN}`, `Viewer ${RUN}`]);
+      await home.keyboard.press('Escape');
+      // its search: an api leads to its dashboards
+      await home.keyboard.down('Control');
+      await home.keyboard.press('k');
+      await home.keyboard.up('Control');
+      await home.keyboard.type('Books');
+      await Bun.sleep(600);
+      expect((await texts(home, '.palette-item'))[0]).toMatch(/^api\s+Books 1\.0\.0$/);
+      await home.keyboard.press('Enter');
+      await Bun.sleep(400);
+      expect(new URL(home.url()).pathname + new URL(home.url()).search).toBe(`/backoffice/ws/${WS}/observability?api=${state.api}`);
       expect(await texts(home, '.tabs [role=tab], .tabs button')).toEqual([]);
       expect(await texts(home, '.page-head .btn')).toEqual(['Usage report']);
       expect((await texts(home, 'button')).some((t) => t.includes('View the logs'))).toBe(false);

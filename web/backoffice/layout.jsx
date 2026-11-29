@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useRouter } from '../shared/router.jsx';
+import { dashboardsPath, reportPath } from './insights.jsx';
 import { Dropdown, Icon, MenuItem, Modal } from '../shared/ui.jsx';
 import { ThemeSwitch } from '../shared/theme-switch.jsx';
 import { fmtRelative } from '../shared/lib.js';
@@ -23,16 +24,27 @@ function NavLink({ to, icon, children, exact = false, count, countTitle, also = 
 }
 
 // ⌘K: finds workspaces, pages, and objects (apis, plans, applications, subscriptions, credentials)
+// — for a viewer: its pages, its workspaces, and the apis, plans, applications and teams by name,
+// each leading to its dashboards or its report
 function SearchPalette({ onClose }) {
-  const { workspace, workspaces } = useSession();
+  const { workspace, workspaces, user } = useSession();
+  const viewer = workspace?.role === 'viewer' && !user.is_admin;
   const { navigate } = useRouter();
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
   const [sel, setSel] = useState(0);
   useEffect(() => {
     const ws = workspace?.slug;
-    const pages = ws
+    const pages = !ws
+      ? []
+      : viewer
       ? [
+          { kind: 'page', name: tr('Observability'), to: `/ws/${ws}/observability` },
+          { kind: 'page', name: tr('Reports'), to: `/ws/${ws}/reports` },
+          { kind: 'page', name: tr('Notifications'), to: `/ws/${ws}/notifications` },
+          { kind: 'page', name: tr('API tokens'), to: '/settings/tokens' },
+        ]
+      : [
           { kind: 'page', name: tr('Home'), to: `/ws/${ws}` },
           { kind: 'page', name: tr('APIs'), to: `/ws/${ws}/apis` },
           { kind: 'page', name: tr('Applications'), to: `/ws/${ws}/applications` },
@@ -46,8 +58,7 @@ function SearchPalette({ onClose }) {
           { kind: 'page', name: tr('Notifications'), to: `/ws/${ws}/notifications` },
           { kind: 'page', name: tr('Gateway'), to: `/gateway` },
           { kind: 'page', name: tr('Global settings'), to: `/settings` },
-        ]
-      : [];
+        ];
     const wsItems = workspaces.map((w) => ({ kind: 'workspace', name: w.name, to: `/ws/${w.slug}` }));
     const local = [...pages, ...wsItems].filter((x) => !q || x.name.toLowerCase().includes(q.toLowerCase()));
     if (!q || !ws) {
@@ -59,6 +70,13 @@ function SearchPalette({ onClose }) {
         .get(`/search?q=${encodeURIComponent(q)}`)
         .then((objs) => {
           const mapped = objs.map((o) => {
+            if (viewer) {
+              // what a viewer opens: the dashboards of the api, the plan, the application; the report of the team
+              if (o.kind === 'api') return { kind: 'api', name: `${o.name} ${o.version}`, to: dashboardsPath(ws, { api: o.id }) };
+              if (o.kind === 'plan') return { kind: 'plan', name: `${o.name} — ${o.api_name} ${o.version}`, to: dashboardsPath(ws, { api: o.api_id, plan: o.id }) };
+              if (o.kind === 'application') return { kind: 'application', name: o.name, to: dashboardsPath(ws, { application: o.id }) };
+              if (o.kind === 'team') return { kind: 'team', name: o.name, to: reportPath(ws, { team: o.id }) };
+            }
             if (o.kind === 'api') return { kind: 'api', name: `${o.name} ${o.version}`, to: `/ws/${ws}/apis/${o.id}` };
             if (o.kind === 'plan') return { kind: 'plan', name: `${o.name} — ${o.api_name} ${o.version}`, to: `/ws/${ws}/apis/${o.api_id}/plans` };
             if (o.kind === 'application') return { kind: 'application', name: o.name, to: `/ws/${ws}/applications/${o.id}` };
@@ -377,15 +395,13 @@ export function Layout({ children }) {
             )}
           </Dropdown>
         ) : null}
-        {!viewer && (
-          <button className="search-trigger" onClick={() => setSearch(true)}>
-            <Icon name="search" />
-            <span className="grow" style={{ textAlign: 'left' }}>
-              {tr('Search')}
-            </span>
-            <span className="kbd">{tr('⌘K')}</span>
-          </button>
-        )}
+        <button className="search-trigger" onClick={() => setSearch(true)}>
+          <Icon name="search" />
+          <span className="grow" style={{ textAlign: 'left' }}>
+            {tr('Search')}
+          </span>
+          <span className="kbd">{tr('⌘K')}</span>
+        </button>
         {ws && viewer && (
           <>
             <NavLink to={`/ws/${ws}/observability`} icon="chart">
@@ -440,7 +456,7 @@ export function Layout({ children }) {
         </div>
       </aside>
       <main className="main">{children}</main>
-      {search && !viewer && <SearchPalette onClose={() => setSearch(false)} />}
+      {search && <SearchPalette onClose={() => setSearch(false)} />}
     </div>
   );
 }

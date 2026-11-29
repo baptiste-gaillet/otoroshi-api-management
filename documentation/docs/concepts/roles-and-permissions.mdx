@@ -30,7 +30,8 @@ of its teams. A team has **owners** — the person who creates it is one — and
 
 | Screen | Consumer | Viewer | Producer | Workspace admin | Installation admin |
 |---|---|---|---|---|---|
-| Home of the workspace, search | — | — | ✓ | ✓ | ✓ |
+| Home of the workspace | — | — | ✓ | ✓ | ✓ |
+| Search (⌘K) | — | its pages, and the APIs, plans, applications and teams by name, which lead to their dashboards | ✓ | ✓ | ✓ |
 | Notifications | — | ✓ | ✓ | ✓ | ✓ |
 | APIs — list and every tab of an API | — | — | read | ✓ | ✓ |
 | APIs — edit, documentation, publish, deploy, new version, lifecycle, delete | — | — | team | ✓ | ✓ |
@@ -100,7 +101,9 @@ of its teams. A team has **owners** — the person who creates it is one — and
   whole installation is read through the API (`GET /api/audit`), by an installation administrator.
 - **Viewers** are the people of the business who follow the usage of the APIs and prepare their
   billing: the console shows them **Observability** — the dashboards of usage, which every filter
-  narrows — and **[Reports](../reports.mdx)**, nothing else. The admin API refuses them everything
+  narrows — and **[Reports](../reports.mdx)**, nothing else, in each workspace they are a viewer of
+  (the selector of the sidebar goes from one to the other). Their search finds the APIs, plans,
+  applications and teams by name, and leads to their dashboards. The admin API refuses them everything
   but these and their notifications: no API, draft, subscription, application or credential, no
   request log nor security event (personal data), no audit, no setting, no action. A personal API
   token of a viewer has the same rights: what a script needs to fetch the reports.

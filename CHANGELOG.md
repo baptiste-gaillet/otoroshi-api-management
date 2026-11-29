@@ -77,7 +77,9 @@ The notes of each release: the section of a version is the body of its GitHub re
   prices an invoice, or an internal chargeback, is checked against.
 - **A viewer of a workspace**, the role of the business: the dashboards of usage and the reports,
   nothing else — no request log, security event, draft, credential, setting or action; the admin API
-  refuses it everything but these.
+  refuses it everything but these. In each workspace it is a viewer of, the selector of the sidebar
+  going from one to the other; its search finds the APIs, plans, applications and teams by name and
+  leads to their dashboards.
 - **From an API, a plan, an application or a subscription**, two links: its dashboards, filtered on
   it — a subscription too —, and its usage report. The dashboards of Observability lead to the report
   of what they are filtered on; an embedded dashboard opens in Observability.
