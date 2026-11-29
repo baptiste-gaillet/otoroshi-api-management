@@ -260,6 +260,14 @@
     "title": "Observability — the security events of the Threat Protection Suite, by category, action and plan"
   },
   {
+    "file": "console-reports.png",
+    "title": "Reports — the usage of a period, grouped, compared with the period before, downloaded as a spreadsheet or CSV"
+  },
+  {
+    "file": "console-reports-split.png",
+    "title": "Reports — week by week; a row leads to its dashboards over the period"
+  },
+  {
     "file": "console-audit.png",
     "title": "Audit — writes, and reads of credentials and request logs"
   },
@@ -430,6 +438,10 @@
   {
     "file": "console-french.png",
     "title": "The console in French — the language of the browser, or the one chosen in the user menu"
+  },
+  {
+    "file": "console-viewer.png",
+    "title": "A viewer — someone of the business: the dashboards of usage and the reports, nothing else"
   },
   {
     "file": "console-consumer.png",

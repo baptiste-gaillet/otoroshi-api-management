@@ -16,6 +16,8 @@ const BASE = process.env.APIM_URL || 'http://localhost:9000';
 const OUT = process.env.OUT || join(import.meta.dir, '..', 'documentation', 'static', 'img', 'screens');
 const ADMIN = { email: process.env.APIM_ADMIN_EMAIL || 'admin@otoroshi.io', password: process.env.APIM_ADMIN_PASSWORD || 'password' };
 const CONSUMER = { email: process.env.APIM_PORTAL_EMAIL || 'carol@shop.test', password: process.env.APIM_PORTAL_PASSWORD || 'carol-password' };
+// a viewer of the workspace, made by this script when it is missing: the console of the business
+const VIEWER = { email: process.env.APIM_VIEWER_EMAIL || 'vera@business.test', password: process.env.APIM_VIEWER_PASSWORD || 'vera-password', name: 'Vera, business' };
 const WS = 'default';
 
 const shots = [];
@@ -361,6 +363,10 @@ async function consoleTour(page) {
   await page.keyboard.press('Escape');
   await go(page, `${W}/observability?view=security&range=14d`);
   await shot(page, 'console-security', 'Observability — the security events of the Threat Protection Suite, by category, action and plan', { full: false });
+  await go(page, `${W}/reports?period=last-30-days&by=application&compare=true`);
+  await shot(page, 'console-reports', 'Reports — the usage of a period, grouped, compared with the period before, downloaded as a spreadsheet or CSV', { full: false });
+  await go(page, `${W}/reports?period=last-30-days&by=api&split=week`);
+  await shot(page, 'console-reports-split', 'Reports — week by week; a row leads to its dashboards over the period', { full: false });
   await go(page, `${W}/audit`);
   await shot(page, 'console-audit', 'Audit — writes, and reads of credentials and request logs', { full: false });
   await click(page, '', { selector: 'tr.clickable' });
@@ -478,6 +484,16 @@ async function consoleTour(page) {
   await click(page, 'Modifier');
   await shot(page, 'console-french', 'The console in French — the language of the browser, or the one chosen in the user menu', { full: false });
   await page.evaluate(() => localStorage.setItem('apim.console.lang', 'en'));
+  // a viewer: the dashboards and the reports, nothing else
+  const known = await api(page, `/backoffice/api/users?q=${encodeURIComponent(VIEWER.email)}`);
+  const viewer = known?.items?.find((u) => u.email === VIEWER.email) || (await api(page, '/backoffice/api/users', 'POST', VIEWER));
+  await api(page, `/backoffice/api/workspaces/${WS}/members`, 'POST', { user_id: viewer.id, role: 'viewer' });
+  await api(page, '/backoffice/api/auth/logout', 'POST', {});
+  await api(page, '/backoffice/api/auth/login', 'POST', VIEWER);
+  await go(page, `/backoffice/ws/${WS}`);
+  await shot(page, 'console-viewer', 'A viewer — someone of the business: the dashboards of usage and the reports, nothing else', { full: false });
+  await api(page, '/backoffice/api/auth/logout', 'POST', {});
+  await api(page, '/backoffice/api/auth/login', 'POST', ADMIN);
   // a consumer who signs in to the console is sent to its portal
   await api(page, '/backoffice/api/auth/logout', 'POST', {});
   await api(page, '/backoffice/api/auth/login', 'POST', CONSUMER);
