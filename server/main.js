@@ -450,6 +450,8 @@ async function start() {
     // the subscriptions whose end date passed expire
     const subsMod = await import('./domain/subscriptions.js');
     worker('subscription_expiry', 60000, subsMod.expirySweep);
+    // the consumers told before the end of their subscriptions
+    worker('subscription_reminders', 300000, subsMod.reminderSweep, { firstMs: 15000 });
     // the dictionaries refreshed from their source, when due
     const dictionaries = await import('./domain/dictionaries.js');
     worker('dictionaries', 30000, dictionaries.refreshSweep);

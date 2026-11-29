@@ -71,6 +71,8 @@ function publicPlan(p, draft) {
         : null,
     terms: p.terms.enabled ? { url: p.terms.url, page: p.terms.pageSlug } : null,
     usage_statement: p.usageStatement.enabled ? { required: p.usageStatement.required, prompt: p.usageStatement.prompt } : null,
+    // a fixed term: its subscriptions end that long after they start (a paid one is paid once for it)
+    term: p.term.length ? { length: p.term.length, unit: p.term.unit } : null,
     pricing:
       p.pricing.kind === 'paid'
         ? {

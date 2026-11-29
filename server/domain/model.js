@@ -166,6 +166,48 @@ export function defaultUsagePricing() {
   return { enabled: false, priceRef: '', meterEventName: '', counts: 'success', unitAmount: 0 };
 }
 
+// the term of a plan: its subscriptions expire that long after they start — at once, on acceptance,
+// once paid —, their keys disabled and kept. Empty: they run until they are closed. The consumer is
+// told the given days before the end. Frozen in the snapshot, and on each subscription when it is
+// asked for: changing it applies to the new ones only. Never projected
+export const TERM_UNITS = ['day', 'month', 'year'];
+export const DEFAULT_REMINDERS = [7, 1];
+const TERM_MAX_DAYS = 3660;
+
+export function defaultTerm() {
+  return { length: null, unit: 'month', reminders: [...DEFAULT_REMINDERS] };
+}
+
+export function normalizeTerm(t = {}) {
+  const n = parseInt(t?.length, 10);
+  const reminders = Array.isArray(t?.reminders) ? t.reminders : DEFAULT_REMINDERS;
+  return {
+    length: Number.isFinite(n) && n > 0 ? n : null,
+    unit: TERM_UNITS.includes(t?.unit) ? t.unit : t?.unit ? String(t.unit) : 'month',
+    reminders: [...new Set(reminders.map((d) => parseInt(d, 10)).filter((d) => Number.isFinite(d)))].sort((a, b) => b - a),
+  };
+}
+
+// the term a subscription takes from its plan, or none
+export const termOf = (plan) => (plan?.term?.length ? { length: plan.term.length, unit: plan.term.unit, reminders: plan.term.reminders || DEFAULT_REMINDERS } : null);
+
+// the end of a term that starts at a date: by the calendar, the last day of a shorter month when
+// the day it starts on is missing from it (31 January + 1 month: 28 or 29 February)
+export function termEnd(start, term) {
+  const d = new Date(start);
+  if (term.unit === 'day') return new Date(d.getTime() + term.length * 86400000).toISOString();
+  const months = term.unit === 'year' ? term.length * 12 : term.length;
+  const e = new Date(d);
+  e.setUTCDate(1);
+  e.setUTCMonth(e.getUTCMonth() + months);
+  const last = new Date(Date.UTC(e.getUTCFullYear(), e.getUTCMonth() + 1, 0)).getUTCDate();
+  e.setUTCDate(Math.min(d.getUTCDate(), last));
+  return e.toISOString();
+}
+
+// how long a term lasts, to compare two of them (none: forever)
+export const termMs = (term) => (term?.length ? new Date(termEnd('2000-01-01T00:00:00.000Z', term)).getTime() - Date.parse('2000-01-01T00:00:00.000Z') : Infinity);
+
 export function defaultPlan(overrides = {}) {
   const kind = overrides?.auth?.kind || 'apikey';
   return {
@@ -200,6 +242,8 @@ export function defaultPlan(overrides = {}) {
     usageStatement: { enabled: false, required: false, prompt: 'What do you plan to build with this API?' },
     // free, or a price held by a payment provider. Frozen in the snapshot, never projected.
     pricing: { kind: 'free', amount: 0, currency: 'EUR', interval: 'month', provider: 'stripe', priceRef: '', graceDays: 7, usage: defaultUsagePricing() },
+    // a fixed term for its subscriptions (empty: until they are closed); a paid one is paid once for it
+    term: defaultTerm(),
     metadata: {},
     ...overrides,
     auth: overrides.auth
@@ -284,6 +328,7 @@ export function normalizeDraft(input = {}) {
     plan.usageStatement = { ...defaultPlan().usageStatement, ...(p.usageStatement || {}) };
     plan.pricing = { ...defaultPlan().pricing, ...(p.pricing || {}) };
     plan.pricing.usage = { ...defaultUsagePricing(), ...(p.pricing?.usage || {}) };
+    plan.term = normalizeTerm(p.term);
     plan.threatProtection = { ...defaultThreatProtection(), ...(p.threatProtection || {}) };
     plan.threatProtection.loginPaths = asArray(plan.threatProtection.loginPaths).map(String).filter((x) => x.trim());
     plan.acl = asArray(p.acl);
@@ -418,6 +463,16 @@ export function validateDraft(draft) {
       if (!String(usage.meterEventName || '').trim())
         errors.push({ path: `plans[${i}].pricing.usage.meterEventName`, message: `plan "${p.name}": the usage is pushed to a meter of the payment provider — name its event` });
       if (!USAGE_COUNTS.includes(usage.counts)) errors.push({ path: `plans[${i}].pricing.usage.counts`, message: `plan "${p.name}": the usage counts one of ${USAGE_COUNTS.join(', ')}` });
+    }
+    const term = p.term;
+    if (term.length) {
+      if (!TERM_UNITS.includes(term.unit)) errors.push({ path: `plans[${i}].term.unit`, message: `plan "${p.name}": a term counts in ${TERM_UNITS.join(', ')}` });
+      else if (termMs(term) > TERM_MAX_DAYS * 86400000) errors.push({ path: `plans[${i}].term.length`, message: `plan "${p.name}": a term lasts ten years at most` });
+      if (term.reminders.some((d) => d < 1 || d > 365) || term.reminders.length > 5)
+        errors.push({ path: `plans[${i}].term.reminders`, message: `plan "${p.name}": the consumer is told up to five times before the end, between 1 and 365 days before` });
+      // paid once for its term: there is no subscription at the payment provider to meter
+      if (p.pricing.kind === 'paid' && usage.enabled)
+        errors.push({ path: `plans[${i}].term`, message: `plan "${p.name}": a plan with a term is paid once for it, its usage cannot be billed` });
     }
     const tp = p.threatProtection;
     if (tp.enabled) {

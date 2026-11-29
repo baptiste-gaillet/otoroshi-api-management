@@ -33,6 +33,7 @@ export const EMAIL_KINDS = {
     'subscription.expire',
     'subscription.renew',
     'subscription.ending',
+    'subscription.expiring',
     'subscription.payment',
     'subscription.payment.suspended',
     'subscription.payment.resumed',

@@ -3,7 +3,7 @@
 // send — signed with the webhook secret, or `whsec_fake`, and received on the same endpoint.
 
 import { randomBytes } from 'node:crypto';
-import { PaymentError, verifyWebhook } from './stripe.js';
+import { PaymentError, checkoutSessionOf, verifyWebhook } from './stripe.js';
 
 export const FAKE_SECRET = 'whsec_fake';
 const token = (n) => randomBytes(n).toString('hex').slice(0, n);
@@ -24,6 +24,18 @@ export function fakeProvider(cfg, { publicUrl }) {
     metadata: s.metadata,
     items: { data: [{ id: `si_fake_${s.id}`, price: { product: `prod_fake_${s.id}` }, current_period_end: Math.floor(s.currentPeriodEnd.getTime() / 1000) }] },
   });
+  const amountOf = (s) => (s.lineItems || []).reduce((n, i) => n + (i.price_data?.unit_amount || 0) * (i.quantity || 1), 0);
+  const sessionObject = (s) => ({
+    id: s.id,
+    object: 'checkout.session',
+    mode: s.mode,
+    status: s.status,
+    payment_status: s.paymentStatus,
+    client_reference_id: s.metadata.apim_subscription_id,
+    customer: s.customer,
+    metadata: s.metadata,
+    ...(s.mode === 'payment' ? { payment_intent: s.paymentIntent || null, amount_total: amountOf(s), currency: s.lineItems?.[0]?.price_data?.currency || 'eur' } : { subscription: s.subscription || null }),
+  });
   return {
     name: 'fake',
     secret,
@@ -39,10 +51,15 @@ export function fakeProvider(cfg, { publicUrl }) {
     exchange: async (code) => ({ accountId: `acct_fake_${String(code).slice(0, 12)}`, name: 'Fake Stripe account', livemode: false }),
     deauthorize: async () => {},
     customer: async (accountId, { team }) => `cus_fake_${team.id.slice(-12)}`,
-    async checkout(accountId, { lineItems, customer, metadata, successUrl, cancelUrl }) {
+    async checkout(accountId, { mode = 'subscription', lineItems, customer, metadata, successUrl, cancelUrl }) {
       const id = `cs_fake_${token(12)}`;
-      sessions.set(id, { id, accountId, lineItems, lineItem: lineItems[0], customer, metadata, successUrl, cancelUrl, status: 'open' });
+      sessions.set(id, { id, accountId, mode, lineItems, lineItem: lineItems[0], customer, metadata, successUrl, cancelUrl, status: 'open', paymentStatus: 'unpaid' });
       return { id, url: `${publicUrl}/payments/fake/checkout/${id}` };
+    },
+    async checkoutSession(accountId, id) {
+      const s = sessions.get(id);
+      if (!s || s.accountId !== accountId) throw new PaymentError('no such checkout session', 404);
+      return checkoutSessionOf(sessionObject(s));
     },
     async subscription(accountId, id) {
       const s = subscriptions.get(id);
@@ -60,14 +77,20 @@ export function fakeProvider(cfg, { publicUrl }) {
     },
     verifyEvent: (payload, headers) => verifyWebhook(payload, headers.get('stripe-signature'), secret),
 
-    // a Checkout paid: its subscription made, and the event Stripe sends for it
-    pay(sessionId) {
+    // a Checkout paid: its subscription made — or its payment, once —, and the event Stripe sends for it.
+    // `{ silent: true }` pays without the event, as when a webhook is lost
+    pay(sessionId, { silent = false } = {}) {
       const s = sessions.get(sessionId);
       if (!s || s.status !== 'open') return null;
       s.status = 'complete';
-      const sub = { id: `sub_fake_${token(12)}`, accountId: s.accountId, customerId: s.customer, status: 'active', currentPeriodEnd: new Date(Date.now() + 30 * 86400 * 1000), metadata: s.metadata };
-      subscriptions.set(sub.id, sub);
-      return event(s.accountId, 'checkout.session.completed', { id: s.id, object: 'checkout.session', mode: 'subscription', status: 'complete', payment_status: 'paid', client_reference_id: s.metadata.apim_subscription_id, subscription: sub.id, customer: sub.customerId, metadata: s.metadata });
+      s.paymentStatus = 'paid';
+      if (s.mode === 'payment') s.paymentIntent = `pi_fake_${token(12)}`;
+      else {
+        const sub = { id: `sub_fake_${token(12)}`, accountId: s.accountId, customerId: s.customer, status: 'active', currentPeriodEnd: new Date(Date.now() + 30 * 86400 * 1000), metadata: s.metadata };
+        subscriptions.set(sub.id, sub);
+        s.subscription = sub.id;
+      }
+      return silent ? null : event(s.accountId, 'checkout.session.completed', sessionObject(s));
     },
     // a subscription changed on the linked account (a status, or deleted): the event Stripe sends
     change(subscriptionId, status) {

@@ -24,6 +24,7 @@ export const KIND_LABELS = () => ({
   'subscription.expire': tr('a subscription expired, past its end date'),
   'subscription.renew': tr('a subscription renewed'),
   'subscription.ending': tr('an end date set or taken off'),
+  'subscription.expiring': tr('a subscription ends soon: the days before its end its plan names'),
   'subscription.payment': tr('a subscription paid'),
   'subscription.payment.suspended': tr('a subscription suspended for want of payment'),
   'subscription.payment.resumed': tr('a subscription resumed once paid'),

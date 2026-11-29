@@ -5,7 +5,7 @@ import { ListToolbar, Pager, useLocalPaging } from '../../shared/lists.jsx';
 import { api, usePortal } from '../context.jsx';
 import { pickLang, useI18n, usePortalText } from '../i18n.jsx';
 import { Template } from '../design.jsx';
-import { LifecycleBadge, SmallPager, SmallSearch, authLabel, priceLabel, quotaLabel, rateLabel, snippets } from '../common.jsx';
+import { LifecycleBadge, SmallPager, SmallSearch, authLabel, priceLabel, quotaLabel, rateLabel, snippets, termLabel } from '../common.jsx';
 import { SubscribeModal } from './Subscribe.jsx';
 import { Reviews } from './Reviews.jsx';
 import { Announcements } from './Announcements.jsx';
@@ -467,7 +467,7 @@ export function PlanCard({ plan, onSubscribe, user }) {
             <h3 className="grow">{plan.name}</h3>
             {plan.status === 'deprecated' && <Badge kind="warning">{t('lifecycle.deprecated')}</Badge>}
           </div>
-          <div className="pt-price">{priceLabel(t, plan.pricing)}</div>
+          <div className="pt-price">{priceLabel(t, plan.pricing, plan.term)}</div>
           {plan.description && <p className="muted small mt-8">{plan.description}</p>}
         </div>
         <dl className="pt-plan-facts">
@@ -487,6 +487,12 @@ export function PlanCard({ plan, onSubscribe, user }) {
             <dt>{t('plan.monthly')}</dt>
             <dd>{quotaLabel(plan.quota?.monthly, t)}</dd>
           </div>
+          {plan.term && (
+            <div>
+              <dt>{t('plan.termFact')}</dt>
+              <dd>{t('plan.termValue', { term: termLabel(t, plan.term) })}</dd>
+            </div>
+          )}
           <div>
             <dt>{t('plan.resources')}</dt>
             <dd>
@@ -536,7 +542,7 @@ function Plans({ a }) {
   const { navigate, path } = useRouter();
   const [params, setParams] = useQuery();
   const wanted = params.get('subscribe');
-  const page = useLocalPaging(a.plans, { prefix: 'pl', size: 25, text: (p) => `${p.name} ${p.description || ''} ${authLabel(p.auth_kind)} ${priceLabel(t, p.pricing)}` });
+  const page = useLocalPaging(a.plans, { prefix: 'pl', size: 25, text: (p) => `${p.name} ${p.description || ''} ${authLabel(p.auth_kind)} ${priceLabel(t, p.pricing, p.term)}` });
   const [plan, setPlan] = useState(null);
   useEffect(() => {
     if (wanted && user) {

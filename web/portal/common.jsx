@@ -131,9 +131,14 @@ export function Section({ title, children, aside }) {
   );
 }
 
-// the price of a plan as it applies: free, a recurring price, a price per call billed by its usage, or both
-export function priceLabel(t, pricing) {
+// a term, read: 15 days, 1 year
+export const termLabel = (t, term) => (term?.length ? t(`plan.term.${['day', 'month', 'year'].includes(term.unit) ? term.unit : 'month'}${term.length === 1 ? '.one' : ''}`, { n: term.length }) : '');
+
+// the price of a plan as it applies: free, a recurring price, a price per call billed by its usage, or both —
+// or, for a plan with a term, a price paid once for it
+export function priceLabel(t, pricing, term) {
   if (!pricing) return t('plan.free');
+  if (term?.length) return t('plan.priceTerm', { amount: pricing.amount, currency: pricing.currency, term: termLabel(t, term) });
   const usage = pricing.usage ? t('plan.usage', { amount: pricing.usage.unit_amount, currency: pricing.currency }) : '';
   if (usage && !(Number(pricing.amount) > 0)) return usage;
   const flat = t('plan.price', { amount: pricing.amount, currency: pricing.currency, interval: pricing.interval });

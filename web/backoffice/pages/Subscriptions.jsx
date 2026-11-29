@@ -8,6 +8,7 @@ import { MetadataForm } from '../../shared/metadata.jsx';
 import { PageHead } from '../layout.jsx';
 import { ListToolbar, Pager, useLocalPaging, usePaging } from '../../shared/lists.jsx';
 import { tr, Tr } from '../../shared/i18n.jsx';
+import { termText } from './api/Plans.jsx';
 
 export function SubscriptionsTable({ query = '', showApi = true, showApp = true, onChanged }) {
   const { wapi } = useWs();
@@ -109,10 +110,12 @@ export function SubscriptionsTable({ query = '', showApi = true, showApp = true,
 }
 
 // the end of a subscription: past it, its keys are disabled on the gateway; a later date, or none,
-// renews it with the same keys. A paid subscription ends with its subscription at the provider.
+// renews it with the same keys. A paid subscription ends with its subscription at the provider — one
+// paid once for its term has none: its end is the producer's.
 function EndDate({ s, busy, act }) {
   const [at, setAt] = useState(s.dates?.ending_at ? s.dates.ending_at.slice(0, 10) : '');
-  const editable = s.can_manage && !s.managed_by && !s.payment?.provider && ['pending', 'active', 'suspended', 'expired'].includes(s.status);
+  const followed = !!s.payment?.provider && !s.request?.term;
+  const editable = s.can_manage && !s.managed_by && !followed && !s.payment?.provider_subscription && ['pending', 'active', 'suspended', 'expired'].includes(s.status);
   if (!editable && !s.dates?.ending_at) return null;
   return (
     <div className="col gap-6">
@@ -130,6 +133,13 @@ function EndDate({ s, busy, act }) {
             </button>
           )}
         </div>
+      )}
+      {s.request?.term && (
+        <p className="hint">
+          {s.dates?.ending_from === 'term'
+            ? tr('The term of its plan: {0} from its start.', [termText(s.request.term)])
+            : tr('Its plan gives it a term of {0} from its start.', [termText(s.request.term)])}
+        </p>
       )}
       <p className="hint">{tr('From that day on, the subscription expires: its keys are disabled on the gateway.')}</p>
     </div>
@@ -257,7 +267,10 @@ export function SubscriptionDrawer({ id, onClose, onChanged }) {
               {s.dates?.ending_at && (
                 <>
                   <dt>{s.status === 'expired' ? tr('Expired') : tr('Ends')}</dt>
-                  <dd>{fmtDate(s.dates.ending_at)}</dd>
+                  <dd>
+                    {fmtDate(s.dates.ending_at)}
+                    {s.dates.ending_from === 'term' && s.request?.term && <span className="faint small"> · {tr('a term of {0}', [termText(s.request.term)])}</span>}
+                  </dd>
                 </>
               )}
               {s.review?.decision && (
@@ -276,6 +289,7 @@ export function SubscriptionDrawer({ id, onClose, onChanged }) {
                       <StatusBadge status={s.payment.status === 'paid' ? 'active' : s.payment.status === 'past_due' ? 'drifted' : s.payment.status === 'canceled' ? 'closed' : 'pending'} label={tr(s.payment.status || 'awaiting_payment')} />
                       {s.payment.stripe_status && <span className="faint small">{tr('Stripe: {0}', [s.payment.stripe_status])}</span>}
                       {s.payment.current_period_end && <span className="faint small">{tr('paid until {0}', [fmtDate(s.payment.current_period_end)])}</span>}
+                      {s.payment.mode === 'payment' && s.payment.status === 'paid' && <span className="faint small">{tr('paid once for its term, {0}', [fmtDate(s.payment.paid_at)])}</span>}
                       {s.payment.past_due_since && (
                         <span className="warning-text small">{tr('past due since {0}, grace of {1} days', [fmtDate(s.payment.past_due_since), s.payment.grace_days ?? 7])}</span>
                       )}

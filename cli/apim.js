@@ -624,6 +624,7 @@ async function main() {
           ['api', (s) => `${s.api_name} ${s.api_version}`],
           ['plan', (s) => s.request?.plan_name || s.plan_id],
           ['status', 'status'],
+          ['ends', (s) => (s.dates?.ending_at ? `${s.dates.ending_at.slice(0, 10)}${s.dates.ending_from === 'term' ? ' (term)' : ''}` : '')],
           ['gateway', (s) => s.projection?.status || ''],
         ]);
       }

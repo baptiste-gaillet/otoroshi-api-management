@@ -624,9 +624,10 @@ function SubscriptionCard({ sub, app, onChange }) {
         {sub.status === 'pending' && <div className="muted small">{t('subs.noCreds.pending')}</div>}
         {sub.status === 'expired' && <Callout kind="warning">{t('subs.expired', { date: fmtDate(sub.dates?.ending_at) })}</Callout>}
         {sub.dates?.ending_at && ['active', 'suspended'].includes(sub.status) && <div className="muted small">{t('subs.ending', { date: fmtDate(sub.dates.ending_at) })}</div>}
-        {sub.status === 'pending_payment' && (
+        {sub.status === 'pending_payment' && sub.payment?.status === 'processing' && <div className="muted small">{t('subs.payment.processing')}</div>}
+        {sub.status === 'pending_payment' && sub.payment?.status !== 'processing' && (
           <div className="col gap-6">
-            <div className="muted small">{t('subs.noCreds.payment')}</div>
+            {sub.payment?.status === 'failed' ? <Callout kind="warning">{t('subs.payment.failed')}</Callout> : <div className="muted small">{t('subs.noCreds.payment')}</div>}
             <div className="faint tiny">{t('sub.pay.hint')}</div>
             <div>
               <button className="btn primary sm" onClick={doPay} disabled={pay}>

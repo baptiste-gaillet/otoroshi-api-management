@@ -6,6 +6,8 @@
 // - the events of Stripe about every linked account come on one endpoint, signed; each is kept
 //   once and handled by the task queue — a lost or failed one is replayed, a redelivered one is not
 //   handled twice;
+// - a plan with a term is paid once for it (a Checkout in payment mode): no subscription at Stripe,
+//   the subscription runs until the end of its term;
 // - the subscriptions are reconciled with Stripe periodically: a webhook can be lost;
 // - past due, the key keeps working while Stripe retries the payment, for the grace period of the
 //   plan at most; unpaid past it, the subscription is suspended, and resumed once paid;
@@ -19,7 +21,7 @@ import { badRequest, conflict, forbidden, notFound } from '../http/router.js';
 import { enqueue, registerTaskHandler, PermanentError } from '../domain/tasks.js';
 import * as subscriptions from '../domain/subscriptions.js';
 import { portalUrl } from '../portal-exposure.js';
-import { lineItemsOf, PaymentError, stripeProvider } from './stripe.js';
+import { checkoutSessionOf, lineItemsOf, oneTimeItemOf, PaymentError, stripeProvider } from './stripe.js';
 import { fakeProvider } from './fake.js';
 
 // the statuses of a Stripe subscription its key works in (past_due: Stripe retries the payment)
@@ -107,7 +109,9 @@ export async function connected({ code, state, error }) {
 export async function disconnect(ctx, ws) {
   const account = accountOf(ws);
   if (!account) throw notFound('no Stripe account is linked to this workspace');
-  const live = (await db`select count(*)::int as c from subscriptions where workspace_id = ${ws.id} and status = any(${'{active,suspended,pending_payment}'}::text[]) and payment->>'account' = ${account}`)[0].c;
+  // a term paid once owes the account nothing more
+  const live = (await db`select count(*)::int as c from subscriptions where workspace_id = ${ws.id} and status = any(${'{active,suspended,pending_payment}'}::text[]) and payment->>'account' = ${account}
+    and (status = 'pending_payment' or payment->>'provider_subscription' is not null)`)[0].c;
   if (live) throw conflict(`${live} subscription(s) are paid through this account: close them first`);
   await db`update workspaces set payments = '{}' where id = ${ws.id}`;
   // the account may sell for another workspace: the access of the installation stays then
@@ -134,6 +138,8 @@ export async function checkout(ctx, ws, sub, { email } = {}) {
   // a new paid subscription, or the move of a free one to a paid plan
   const moving = sub.pending_transfer?.status === 'awaiting_payment';
   if (sub.status !== 'pending_payment' && !moving) throw badRequest('this subscription is not waiting for a payment');
+  // a bank debit takes days: a second payment would be a second charge
+  if (!moving && sub.payment?.status === 'processing') throw conflict('a payment of this subscription is being processed by the bank: it starts once it is confirmed');
   const account = accountOf(ws);
   if (!account) throw forbidden('this portal does not sell its plans yet: its administrators link a Stripe account first');
   const api = (await db`select * from apis where id = ${moving ? sub.pending_transfer.to.api_id : sub.api_id}`)[0];
@@ -145,8 +151,12 @@ export async function checkout(ctx, ws, sub, { email } = {}) {
   const attempt = (sub.payment?.checkouts || 0) + 1;
   const back = `${portalUrl(ws.slug).replace(/\/$/, '')}/apps/${app.id}`;
   const metadata = { apim_subscription_id: sub.id, apim_workspace: ws.slug, apim_api: api.id, apim_plan: plan.id, ...(moving ? { apim_transfer: 'true' } : {}) };
+  // a term is paid once, at the price of the plan it was asked on
+  const once = !moving && !!sub.request?.term;
+  const product = `${api.name} ${api.version} · ${plan.name}`;
   const session = await p.checkout(account, {
-    lineItems: lineItemsOf(plan, `${api.name} ${api.version} · ${plan.name}`),
+    mode: once ? 'payment' : 'subscription',
+    lineItems: once ? [oneTimeItemOf(plan, product)] : lineItemsOf(plan, product),
     customer,
     metadata,
     reference: sub.id,
@@ -155,7 +165,7 @@ export async function checkout(ctx, ws, sub, { email } = {}) {
     idempotencyKey: `apim-checkout-${sub.id}-${attempt}`,
   });
   // a subscription that moves keeps working on its plan: its payment is not awaited, the move is
-  await db`update subscriptions set payment = ${{ ...(sub.payment || {}), provider: p.name, account, customer, checkout_session: session.id, checkouts: attempt, grace_days: Number(plan.pricing.graceDays ?? 7), ...(moving ? {} : { status: 'awaiting_payment' }) }}, updated_at = now() where id = ${sub.id}`;
+  await db`update subscriptions set payment = ${{ ...(sub.payment || {}), provider: p.name, account, customer, checkout_session: session.id, checkouts: attempt, grace_days: Number(plan.pricing.graceDays ?? 7), ...(moving ? {} : { status: 'awaiting_payment', mode: once ? 'payment' : 'subscription' }) }}, updated_at = now() where id = ${sub.id}`;
   await audit(ctx, { action: 'subscription.checkout', workspaceId: ws.id, entityKind: 'subscription', entityId: sub.id, summary: `checkout of ${plan.name} opened for ${app.name}` });
   return { url: session.url };
 }
@@ -211,7 +221,7 @@ async function follow(ws, sub, s) {
       return 'subscription resumed';
     }
     if (sub.status === 'pending_payment') {
-      await subscriptions.applyPayment(ctx, sub, { status: 'active', payment, datesPatch: { started_at: new Date().toISOString() }, action: 'subscription.payment', summary: `payment received for subscription ${sub.id}` });
+      await subscriptions.applyPayment(ctx, sub, { status: 'active', payment, datesPatch: subscriptions.startDates(sub), action: 'subscription.payment', summary: `payment received for subscription ${sub.id}` });
       return 'subscription active';
     }
     await subscriptions.applyPayment(ctx, sub, { payment, action: `subscription.payment.${payment.status}`, summary: `subscription ${sub.id}: ${s.status} at Stripe` });
@@ -224,6 +234,28 @@ async function follow(ws, sub, s) {
   return 'unchanged';
 }
 
+// a term paid once: active once the money is there — at once by card, later for a bank debit —,
+// until the end of its term. Nothing is followed at Stripe afterwards
+async function settleOnce(ws, sub, c) {
+  if (sub.status !== 'pending_payment') return 'already';
+  const ctx = system(ws, sub);
+  const base = { mode: 'payment', checkout_session: c.id, payment_intent: c.paymentIntent || null, amount_total: c.amountTotal ?? null, currency: c.currency || null, customer: c.customer || sub.payment?.customer || null };
+  if (['paid', 'no_payment_required'].includes(c.paymentStatus)) {
+    await subscriptions.applyPayment(ctx, sub, {
+      status: 'active',
+      payment: { ...base, status: 'paid', paid_at: new Date().toISOString() },
+      datesPatch: subscriptions.startDates(sub),
+      action: 'subscription.payment',
+      summary: `payment received for subscription ${sub.id}: paid for its term`,
+    });
+    return 'subscription active';
+  }
+  const status = c.paymentStatus === 'failed' ? 'failed' : 'processing';
+  if (sub.payment?.status === status && sub.payment?.checkout_session === c.id) return 'unchanged';
+  await subscriptions.applyPayment(ctx, sub, { payment: { ...base, status }, action: `subscription.payment.${status}`, summary: `the payment of subscription ${sub.id} is ${status === 'failed' ? 'refused' : 'being processed'}` });
+  return `payment ${status}`;
+}
+
 const workspaceOf = async (event, metadata) => {
   if (metadata?.apim_workspace) return (await db`select * from workspaces where slug = ${metadata.apim_workspace} and payments->'account'->>'id' = ${event.account || ''}`)[0] || null;
   return (await db`select * from workspaces where payments->'account'->>'id' = ${event.account || ''} limit 1`)[0] || null;
@@ -234,9 +266,20 @@ export async function handleEvent(event) {
   const o = event.data?.object || {};
   if (!event.account) return 'not an event of a linked account';
   switch (event.type) {
+    case 'checkout.session.async_payment_succeeded':
+    case 'checkout.session.async_payment_failed':
     case 'checkout.session.completed': {
       const m = o.metadata || {};
-      if (o.mode !== 'subscription' || !m.apim_subscription_id) return 'not a payment of a plan';
+      if (!m.apim_subscription_id) return 'not a payment of a plan';
+      if (o.mode === 'payment') {
+        const ws = await workspaceOf(event, m);
+        if (!ws) return 'no workspace for this account';
+        const sub = (await db`select * from subscriptions where id = ${m.apim_subscription_id} and workspace_id = ${ws.id}`)[0];
+        if (!sub) return 'no such subscription';
+        const read = checkoutSessionOf(o);
+        return settleOnce(ws, sub, event.type === 'checkout.session.async_payment_failed' ? { ...read, paymentStatus: 'failed' } : read);
+      }
+      if (event.type !== 'checkout.session.completed' || o.mode !== 'subscription') return 'not a payment of a plan';
       const ws = await workspaceOf(event, m);
       if (!ws) return 'no workspace for this account';
       const sub = (await db`select * from subscriptions where id = ${m.apim_subscription_id} and workspace_id = ${ws.id}`)[0];
@@ -348,8 +391,22 @@ export async function reconcile({ workspaceId = null } = {}) {
       errors.push({ subscription: sub.id, error: e.message });
     }
   }
+  // a term paid once whose event was lost: its Checkout read again
+  const once = await db`select * from subscriptions where status = 'pending_payment' and payment->>'mode' = 'payment' and payment->>'checkout_session' is not null
+    and (${workspaceId}::text is null or workspace_id = ${workspaceId})`;
+  for (const sub of once) {
+    try {
+      const c = await p.checkoutSession(sub.payment.account, sub.payment.checkout_session);
+      if (c.paymentStatus === 'unpaid' && c.status !== 'complete') continue;
+      const ws = (await db`select * from workspaces where id = ${sub.workspace_id}`)[0];
+      const outcome = await settleOnce(ws, sub, c);
+      if (outcome !== 'unchanged') changed.push({ subscription: sub.id, outcome });
+    } catch (e) {
+      errors.push({ subscription: sub.id, error: e.message });
+    }
+  }
   const suspended = await graceSweep();
-  return { checked: subs.length, changed, errors, suspended };
+  return { checked: subs.length + once.length, changed, errors, suspended };
 }
 
 export async function events(ws, { limit = 50, offset = 0, q = '' } = {}) {
@@ -376,7 +433,8 @@ export function fakeCheckoutPage(id) {
   const p = paymentProvider();
   const s = p?.name === 'fake' ? p.sessions.get(id) : null;
   if (!s) throw notFound('no such checkout');
-  const describe = (i) => (i.price_data ? `${(i.price_data.unit_amount / 100).toFixed(2)} ${i.price_data.currency.toUpperCase()} / ${i.price_data.recurring.interval}` : `${i.price}${i.quantity ? '' : ' (metered usage)'}`);
+  const describe = (i) =>
+    i.price_data ? `${(i.price_data.unit_amount / 100).toFixed(2)} ${i.price_data.currency.toUpperCase()} ${i.price_data.recurring ? `/ ${i.price_data.recurring.interval}` : 'once'}` : `${i.price}${i.quantity ? '' : ' (metered usage)'}`;
   const items = (s.lineItems || [s.lineItem]).map(describe).join('<br>');
   const name = (s.lineItems || [s.lineItem]).find((i) => i.price_data)?.price_data?.product_data?.name || '';
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fake Checkout</title>

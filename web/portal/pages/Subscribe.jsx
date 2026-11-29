@@ -3,7 +3,7 @@ import { Link } from '../../shared/router.jsx';
 import { Callout, Field, Input, Modal, Secret, Select, TextArea, errorMessage, useLoad, Loading } from '../../shared/ui.jsx';
 import { api } from '../context.jsx';
 import { useI18n } from '../i18n.jsx';
-import { authLabel, priceLabel } from '../common.jsx';
+import { authLabel, priceLabel, termLabel } from '../common.jsx';
 import { MetadataForm } from '../../shared/metadata.jsx';
 
 const TOKEN_KINDS = ['jwt', 'mtls', 'oauth2-remote'];
@@ -110,7 +110,7 @@ export function SubscribeModal({ api: a, plan, onClose }) {
             <p className="muted small">{t('sub.pay.hint')}</p>
             <button className="btn primary" onClick={pay} disabled={busy}>
               {t('sub.pay')}
-              {plan.pricing ? ` · ${priceLabel(t, plan.pricing)}` : ''}
+              {plan.pricing ? ` · ${priceLabel(t, plan.pricing, plan.term)}` : ''}
             </button>
           </>
         )}
@@ -163,6 +163,12 @@ export function SubscribeModal({ api: a, plan, onClose }) {
               <span className="tag">{authLabel(plan.auth_kind)}</span>
             </div>
             {plan.validation === 'manual' && <div className="muted mt-8">{t('plan.validation.manual')}</div>}
+            {plan.term && (
+              <div className="muted mt-8">
+                {t('sub.term', { term: termLabel(t, plan.term) })}
+                {plan.pricing ? t('sub.term.paid') : ''}
+              </div>
+            )}
           </div>
           <Field label={t('sub.app')} hint={t('sub.app.hint')}>
             <Select

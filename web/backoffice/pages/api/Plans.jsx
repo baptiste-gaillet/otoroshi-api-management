@@ -15,6 +15,16 @@ const SELECTABLE = ['keyless', 'jwt', 'mtls', 'oauth2-remote'];
 
 const rid = () => `plan_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
 
+// the term of a plan, read: 15 days, 1 month, 2 years
+export function termText(t) {
+  if (!t?.length) return '';
+  const one = t.length === 1;
+  if (t.unit === 'day') return one ? tr('{0} day', [1]) : tr('{0} days', [t.length]);
+  if (t.unit === 'year') return one ? tr('{0} year', [1]) : tr('{0} years', [t.length]);
+  return one ? tr('{0} month', [1]) : tr('{0} months', [t.length]);
+}
+const TERM_DEFAULTS = { length: null, unit: 'month', reminders: [7, 1] };
+
 const AUTH_DEFAULTS = {
   apikey: { readOnly: false, rotation: { enabled: false, everyHours: 744, graceHours: 168 }, validityDays: null },
   jwt: { verifier: '', clientIdPath: 'client_id' },
@@ -63,6 +73,7 @@ export function newPlan(kind = 'apikey') {
     terms: { enabled: false, url: '', pageSlug: '' },
     usageStatement: { enabled: false, required: false, prompt: tr('What do you plan to build with this API?') },
     pricing: { kind: 'free', amount: 0, currency: 'EUR', interval: 'month', provider: 'stripe', priceRef: '', graceDays: 7 },
+    term: { ...TERM_DEFAULTS },
     metadata: {},
   };
 }
@@ -86,7 +97,12 @@ function PlanSummary({ p, draft }) {
       </div>
       <div>
         <Icon name="eye" size={13} /> {tr(p.visibility)} · {p.subscribable ? tr('{0} approval', [tr(p.validation)]) : tr('not subscribable')}
-        {p.pricing.kind === 'paid' ? ` · ${p.pricing.amount} ${p.pricing.currency}/${tr(p.pricing.interval)}${p.pricing.usage?.enabled ? tr(' + usage') : ''}` : tr(' · free')}
+        {p.pricing.kind === 'paid'
+          ? p.term?.length
+            ? ` · ${tr('{0} {1} for {2}', [p.pricing.amount, p.pricing.currency, termText(p.term)])}`
+            : ` · ${p.pricing.amount} ${p.pricing.currency}/${tr(p.pricing.interval)}${p.pricing.usage?.enabled ? tr(' + usage') : ''}`
+          : tr(' · free')}
+        {p.term?.length && p.pricing.kind !== 'paid' ? ` · ${tr('ends after {0}', [termText(p.term)])}` : ''}
       </div>
     </div>
   );
@@ -212,6 +228,50 @@ function UsagePricing({ usage, currency, onChange }) {
         </>
       )}
     </>
+  );
+}
+
+// a fixed term for the subscriptions of a plan, and the days before its end the consumer is told
+function PlanTerm({ term, paid, onChange }) {
+  const t = { ...TERM_DEFAULTS, ...(term || {}) };
+  const [days, setDays] = useState((t.reminders || []).join(', '));
+  const on = t.length > 0;
+  return (
+    <Setting
+      label={tr('Term')}
+      help={tr('its subscriptions expire that long after they start — at once, on acceptance, or once paid —, their keys disabled on the gateway and kept. Every kind of plan, unlike the validity of an apikey. Changing it applies to the new subscriptions only')}
+    >
+      <Switch checked={on} onChange={(v) => onChange({ length: v ? t.length || 1 : null })} label={tr('A fixed term')} />
+      {on && (
+        <>
+          <div className="row">
+            <NumberInput value={t.length} onChange={(v) => onChange({ length: v })} aria-label={tr('Length of the term')} />
+            <Select
+              value={t.unit}
+              onChange={(v) => onChange({ unit: v })}
+              style={{ width: 120 }}
+              aria-label={tr('Unit of the term')}
+              options={[
+                { value: 'day', label: tr('days') },
+                { value: 'month', label: tr('months') },
+                { value: 'year', label: tr('years') },
+              ]}
+            />
+          </div>
+          <Field label={tr('Tell the consumer (days before the end)')} hint={tr('separated by commas: 7, 1 by default')}>
+            <Input
+              value={days}
+              onChange={(v) => {
+                setDays(v);
+                onChange({ reminders: v.split(/[,\s]+/).map((x) => parseInt(x, 10)).filter((x) => Number.isFinite(x)) });
+              }}
+              placeholder="7, 1"
+            />
+          </Field>
+          {paid && <div className="small muted">{tr('Paid: the price of the plan is paid once for the whole term (see Pricing).')}</div>}
+        </>
+      )}
+    </Setting>
   );
 }
 
@@ -486,6 +546,7 @@ function PlanEditor({ value, draft, onSave, onClose }) {
           <Setting label={tr('Approval')} help={tr('automatic: the key is issued at once · manual: a producer reviews the request')}>
             <Select value={p.validation} onChange={(v) => set({ validation: v })} options={[{ value: 'auto', label: tr('Automatic') }, { value: 'manual', label: tr('Manual review') }]} />
           </Setting>
+          <PlanTerm term={p.term} paid={p.pricing.kind === 'paid'} onChange={(patch) => set({ term: { ...TERM_DEFAULTS, ...(p.term || {}), ...patch } })} />
           <Setting label={tr('Terms of use')} help={tr('the subscriber must accept them')}>
             <Switch checked={p.terms.enabled} onChange={(v) => setIn('terms', { enabled: v })} label={tr('Require terms acceptance')} />
             {p.terms.enabled && <Input value={p.terms.url} onChange={(v) => setIn('terms', { url: v })} placeholder={tr('https://… or a documentation page slug')} />}
@@ -509,7 +570,24 @@ function PlanEditor({ value, draft, onSave, onClose }) {
           <Setting label={tr('Pricing')}>
             <Select value={p.pricing.kind} onChange={(v) => setIn('pricing', { kind: v })} options={[{ value: 'free', label: tr('Free') }, { value: 'paid', label: tr('Paid') }]} />
           </Setting>
-          {p.pricing.kind === 'paid' && (
+          {p.pricing.kind === 'paid' && p.term?.length > 0 && (
+            <>
+              <Callout kind="info">
+                {tr('A plan with a term is paid once for it, through a Checkout: the subscription starts once paid and expires at the end of its term. Nothing renews it by itself, and its usage is not billed.')}
+              </Callout>
+              <Setting label={tr('Price')}>
+                <div className="row">
+                  <NumberInput value={p.pricing.amount} onChange={(v) => setIn('pricing', { amount: v })} />
+                  <Select value={p.pricing.currency} onChange={(v) => setIn('pricing', { currency: v })} options={['EUR', 'USD', 'GBP', 'CHF']} style={{ width: 100 }} />
+                  <span className="muted">{tr('for {0}, paid once', [termText(p.term)])}</span>
+                </div>
+              </Setting>
+              <Setting label={tr('Provider price reference')} help={tr('a one-time price at Stripe (price_…): empty, Stripe is given the price of the plan — its amount, its currency')}>
+                <Input value={p.pricing.priceRef} onChange={(v) => setIn('pricing', { priceRef: v })} mono placeholder={tr('price_…')} />
+              </Setting>
+            </>
+          )}
+          {p.pricing.kind === 'paid' && !(p.term?.length > 0) && (
             <>
               <Setting label={tr('Price')}>
                 <div className="row">

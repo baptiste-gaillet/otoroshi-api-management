@@ -69,6 +69,14 @@ export function lineItemOf(plan, productName, { product } = {}) {
   return { price_data: product ? { ...price_data, product } : { ...price_data, product_data: { name: productName } }, quantity: 1 };
 }
 
+// a plan with a term is paid once for it: its price at Stripe (a one-time price), else the price the
+// plan carries, for the whole term
+export function oneTimeItemOf(plan, productName) {
+  const p = plan.pricing || {};
+  if (p.priceRef) return { price: p.priceRef, quantity: 1 };
+  return { price_data: { currency: String(p.currency || 'EUR').toLowerCase(), unit_amount: minorUnits(p.amount, p.currency), product_data: { name: productName } }, quantity: 1 };
+}
+
 // what a subscription to a plan is billed: its recurring price, and the metered price of its usage.
 // A plan billed by its usage only has no recurring price
 export function lineItemsOf(plan, productName, { product } = {}) {
@@ -92,6 +100,21 @@ export function subscriptionOf(s) {
     metadata: s.metadata || {},
     item: item ? { id: item.id, product: typeof item.price?.product === 'string' ? item.price.product : item.price?.product?.id } : null,
     items: (s.items?.data || []).map((i) => ({ id: i.id, price: i.price?.id || null, metered: i.price?.recurring?.usage_type === 'metered' })),
+  };
+}
+
+// a Checkout as the product reads it: paid, still processing (a bank debit), or not paid
+export function checkoutSessionOf(s) {
+  return {
+    id: s.id,
+    mode: s.mode,
+    status: s.status,
+    paymentStatus: s.payment_status,
+    paymentIntent: typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id || null,
+    amountTotal: s.amount_total ?? null,
+    currency: s.currency || null,
+    customer: typeof s.customer === 'string' ? s.customer : s.customer?.id || null,
+    metadata: s.metadata || {},
   };
 }
 
@@ -141,14 +164,19 @@ export function stripeProvider(cfg, { fetchImpl = fetch } = {}) {
       const c = await call('POST', '/v1/customers', { name: team.name, email, metadata: { apim_team_id: team.id, apim_workspace: workspace.slug } }, { account: accountId, idempotencyKey: `apim-customer-${accountId}-${team.id}` });
       return c.id;
     },
-    async checkout(accountId, { lineItems, customer, metadata, reference, successUrl, cancelUrl, idempotencyKey }) {
+    // a subscription at Stripe, or a payment once — for a term — with its invoice
+    async checkout(accountId, { mode = 'subscription', lineItems, customer, metadata, reference, successUrl, cancelUrl, idempotencyKey }) {
+      const common = { mode, line_items: lineItems, customer, client_reference_id: reference, success_url: successUrl, cancel_url: cancelUrl, metadata };
       const s = await call(
         'POST',
         '/v1/checkout/sessions',
-        { mode: 'subscription', line_items: lineItems, customer, client_reference_id: reference, success_url: successUrl, cancel_url: cancelUrl, metadata, subscription_data: { metadata } },
+        mode === 'payment' ? { ...common, payment_intent_data: { metadata }, invoice_creation: { enabled: true, invoice_data: { metadata } } } : { ...common, subscription_data: { metadata } },
         { account: accountId, idempotencyKey }
       );
       return { id: s.id, url: s.url };
+    },
+    async checkoutSession(accountId, id) {
+      return checkoutSessionOf(await call('GET', `/v1/checkout/sessions/${encodeURIComponent(id)}`, {}, { account: accountId }));
     },
     async subscription(accountId, id) {
       return subscriptionOf(await call('GET', `/v1/subscriptions/${encodeURIComponent(id)}`, {}, { account: accountId }));

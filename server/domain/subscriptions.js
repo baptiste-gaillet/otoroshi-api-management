@@ -6,7 +6,7 @@
 import { db, newId } from '../db/index.js';
 import { badRequest, conflict, forbidden, notFound } from '../http/router.js';
 import { audit } from './audit.js';
-import { CREDENTIAL_KINDS, normalizeDraft, plansAreEquivalent } from './model.js';
+import { CREDENTIAL_KINDS, DEFAULT_REMINDERS, normalizeDraft, plansAreEquivalent, termEnd, termMs, termOf } from './model.js';
 import { enqueue, registerTaskHandler, PermanentError } from './tasks.js';
 import { currentDeployment, deployedSnapshot } from './deployments.js';
 import { aclAllows, isTeamMember, userAclTags } from './identity.js';
@@ -114,6 +114,22 @@ function now() {
   return new Date().toISOString();
 }
 
+const DAY = 86400000;
+
+// the reminders already due when an end date is set are not sent: the consumer learns the date then
+export function remindersFor(endingAt, reminders = DEFAULT_REMINDERS, at = Date.now()) {
+  return { for: endingAt, days: (reminders || []).filter((d) => new Date(endingAt).getTime() - d * DAY <= at) };
+}
+
+// a subscription starts: the term its plan gave it, when it has one, ends it — unless a producer
+// set its end by hand while it was waiting
+export function startDates(sub, at = now()) {
+  const term = sub.request?.term;
+  if (!term || sub.dates?.ending_at) return { started_at: at };
+  const ending = termEnd(at, term);
+  return { started_at: at, ending_at: ending, ending_from: 'term', reminded: remindersFor(ending, term.reminders, new Date(at).getTime()) };
+}
+
 // the gateway serves one consumer per client id and plan: two applications cannot subscribe to a
 // token or certificate plan with the same client id
 export async function clientIdTaken(apiId, planId, clientId, applicationId) {
@@ -161,14 +177,16 @@ export async function requestSubscription(ctx, workspaceId, input) {
   // one of the application already does on this api — it then gets a key of its own
   const shares = !!app.shared_credential && SHARED_CREDENTIAL_KINDS.includes(plan.auth.kind) && !(await sharesOn(app.id, api.id));
   const id = newId('sub');
-  const dates = { created_at: now(), ...(status === 'active' ? { processed_at: now(), started_at: now() } : {}) };
   const request = {
     usage: input.usage || '',
     terms_accepted: !!input.terms_accepted,
     terms_url: plan.terms?.enabled ? plan.terms.url || plan.terms.pageSlug || '' : '',
     accepted_at: input.terms_accepted ? now() : null,
     plan_name: plan.name,
+    // the term of the plan as it was asked for: a later publication does not change it
+    term: termOf(plan),
   };
+  const dates = { created_at: now(), ...(status === 'active' ? { processed_at: now(), ...startDates({ request }) } : {}) };
   const rows = await db`insert into subscriptions (id, workspace_id, api_id, plan_id, application_id, auth_kind, status, request, dates,
       payment, projection, requested_by, metadata, shares_credential)
     values (${id}, ${workspaceId}, ${api.id}, ${plan.id}, ${app.id}, ${plan.auth.kind}, ${status}, ${request}, ${dates},
@@ -222,7 +240,7 @@ export async function acceptSubscription(ctx, sub, { message = '' } = {}) {
   const paid = plan.pricing?.kind === 'paid';
   return setStatus(ctx, sub, paid ? 'pending_payment' : 'active', {
     review: { decision: 'accepted', by: ctx.user?.email, at: now(), message },
-    datesPatch: { processed_at: now(), ...(paid ? {} : { started_at: now() }) },
+    datesPatch: { processed_at: now(), ...(paid ? {} : startDates(sub)) },
     action: 'subscription.accept',
     summary: `subscription ${sub.id} accepted${message ? `: ${message}` : ''}`,
   });
@@ -260,11 +278,14 @@ export async function setEnding(ctx, sub, { at = null } = {}) {
   if (!['pending', 'active', 'suspended', 'expired'].includes(sub.status)) throw badRequest(`a ${sub.status} subscription has no end date to set`);
   const api = (await db`select * from apis where id = ${sub.api_id}`)[0];
   const { plan } = await findPlan(api, sub.plan_id).catch(() => ({ plan: null }));
-  if (isPaid(plan) || sub.payment?.provider_subscription)
+  // a plan paid once for its term has nothing at the payment provider to follow: its end is the producer's
+  if (sub.payment?.provider_subscription || (isPaid(plan) && !sub.request?.term))
     throw badRequest('a paid subscription ends with its subscription at the payment provider: cancel it there, or close it');
   const ending = at ? new Date(at) : null;
   if (ending && isNaN(ending.getTime())) throw badRequest('the end date is not a date');
-  const datesPatch = { ending_at: ending ? ending.toISOString() : null };
+  const datesPatch = ending
+    ? { ending_at: ending.toISOString(), ending_from: 'producer', reminded: remindersFor(ending.toISOString(), sub.request?.term?.reminders) }
+    : { ending_at: null, ending_from: null, reminded: null };
   const past = ending && ending.getTime() <= Date.now();
   if (past && ['active', 'suspended'].includes(sub.status))
     return setStatus(ctx, sub, 'expired', { datesPatch: { ...datesPatch, expired_at: now() }, action: 'subscription.expire', summary: `subscription ${sub.id} expired: it ended on ${ending.toISOString()}` });
@@ -293,6 +314,41 @@ export async function expirySweep() {
     });
   }
   return due.length;
+}
+
+// the consumer is told before the end: the days of the term of its plan, or a week and a day before
+// an end set by hand. Several due at once, the closest one only
+export async function reminderSweep() {
+  const subs = await db`select * from subscriptions where status in ('active', 'suspended')
+    and dates->>'ending_at' is not null and (dates->>'ending_at')::timestamptz > now()
+    and (dates->>'ending_at')::timestamptz <= now() + interval '366 days'`;
+  let sent = 0;
+  for (const sub of subs) {
+    const ending = sub.dates.ending_at;
+    const reminders = sub.request?.term?.reminders || DEFAULT_REMINDERS;
+    // an end date older than the reminders: they count from now on
+    if (sub.dates.reminded?.for !== ending) {
+      await db`update subscriptions set dates = dates || ${{ reminded: remindersFor(ending, reminders) }} where id = ${sub.id} and dates->>'ending_at' = ${ending}`;
+      continue;
+    }
+    const done = sub.dates.reminded.days || [];
+    const due = reminders.filter((d) => !done.includes(d) && new Date(ending).getTime() - d * DAY <= Date.now());
+    if (!due.length) continue;
+    // the end date may have moved since it was read: the reminder belongs to the one it was read with
+    const marked = await db`update subscriptions set dates = dates || ${{ reminded: { for: ending, days: [...done, ...due] } }}
+      where id = ${sub.id} and dates->>'ending_at' = ${ending} and status in ('active', 'suspended') returning id`;
+    if (!marked.length) continue;
+    const days = Math.max(1, Math.ceil((new Date(ending).getTime() - Date.now()) / DAY));
+    const plan = sub.request?.plan_name || 'Subscription';
+    await notifyConsumer(sub, {
+      kind: 'subscription.expiring',
+      title: `${plan}: ends on ${ending.slice(0, 10)}`,
+      body: `In ${days} day${days > 1 ? 's' : ''}, its keys stop working.`,
+      data: { ending_at: ending, days },
+    });
+    sent++;
+  }
+  return sent;
 }
 
 export async function closeSubscription(ctx, sub) {
@@ -330,6 +386,7 @@ export const DEGRADATION_LABELS = {
   terms: 'different terms of use',
   resources_limited: 'access limited to some resources',
   fewer_resources: 'fewer resources',
+  term: 'a shorter term',
 };
 
 export function degradationCodes(from, to) {
@@ -346,6 +403,8 @@ export function degradationCodes(from, to) {
   const all = (p) => p.resourceFilter?.mode !== 'only';
   if (all(from) && !all(to)) out.push('resources_limited');
   else if (!all(from) && !all(to) && to.resourceFilter.resources.length < from.resourceFilter.resources.length) out.push('fewer_resources');
+  // a term where there was none, or a shorter one: it starts again at the move
+  if (termMs(termOf(to)) < termMs(termOf(from))) out.push('term');
   return out;
 }
 
@@ -365,6 +424,9 @@ async function resolveTransfer(sub, { plan_id, api_id }) {
   if (!plansAreEquivalent(fromPlan, toPlan))
     throw badRequest(`plans are not equivalent: ${fromPlan.auth.kind} -> ${toPlan.auth.kind}. Changing the auth mechanism changes the credential: that is a new subscription, not a transfer`);
   if (toPlan.status !== 'published') throw badRequest(`target plan is ${toPlan.status}`);
+  // paid once for its term: nothing at the payment provider to move, prorate or stop
+  for (const p of [fromPlan, toPlan])
+    if (isPaid(p) && termOf(p)) throw badRequest(`${p.name} is paid once for its term: a subscription does not move to it or from it — subscribe to it instead`);
   // the credential of the application names one subscription per api
   if (sub.shares_credential && toApi.id !== sub.api_id && (await sharesOn(sub.application_id, toApi.id, sub.id)))
     throw conflict(`the application already calls ${toApi.name} ${toApi.version} with its key, through another subscription: close that one first`);
@@ -400,8 +462,17 @@ async function applyTransfer(ctx, sub, t, { followPayment = true } = {}) {
     ...(sub.history || []),
     { at: now(), by: ctx.user?.email, from: { api_id: sub.api_id, plan_id: sub.plan_id, plan_name: fromPlan.name }, to: { api_id: toApi.id, plan_id: toPlan.id, plan_name: toPlan.name }, consent: sub.pending_transfer?.consent || null },
   ];
+  // the term of the plan it moves to starts at the move; a move to a plan of no term lifts the end the
+  // term gave — not one a producer set
+  const term = termOf(toPlan);
+  const ending = term ? termEnd(now(), term) : null;
+  const dates = term
+    ? { ...sub.dates, ending_at: ending, ending_from: 'term', reminded: remindersFor(ending, term.reminders) }
+    : sub.dates?.ending_from === 'term'
+      ? { ...sub.dates, ending_at: null, ending_from: null, reminded: null }
+      : sub.dates;
   await db`update subscriptions set api_id = ${toApi.id}, plan_id = ${toPlan.id}, history = ${history}, pending_transfer = null,
-      request = ${{ ...sub.request, plan_name: toPlan.name }}, projection = ${{ ...sub.projection, status: 'pending' }}, updated_at = now() where id = ${sub.id}`;
+      request = ${{ ...sub.request, plan_name: toPlan.name, term }}, dates = ${dates}, projection = ${{ ...sub.projection, status: 'pending' }}, updated_at = now() where id = ${sub.id}`;
   await audit(ctx, {
     action: 'subscription.transfer',
     workspaceId: sub.workspace_id,

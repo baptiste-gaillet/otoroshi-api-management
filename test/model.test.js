@@ -1,6 +1,7 @@
 // Unit tests of the model and the projection — no database, no gateway.
 import { describe, expect, test } from 'bun:test';
-import { normalizeDraft, validateDraft, resolutionOrder, plansAreEquivalent, defaultPlan } from '../server/domain/model.js';
+import { normalizeDraft, validateDraft, resolutionOrder, plansAreEquivalent, defaultPlan, termEnd, termOf, termMs } from '../server/domain/model.js';
+import { degradationCodes, remindersFor, startDates } from '../server/domain/subscriptions.js';
 import { buildOtoroshiApi, derivedEntities, buildOtoroshiSubscription, restrictionsFor, restrictionPath, rateLimitingFor, comparableApi, THREAT_PRESET, threatFromPreset, threatPresetConfig } from '../server/otoroshi/projection.js';
 import { diff } from '../server/domain/diff.js';
 import { maskUrl } from '../server/domain/ingest.js';
@@ -175,6 +176,59 @@ describe('usage price', () => {
     expect(errors(metered({ kind: 'free', usage: { enabled: true, priceRef: 'price_m', meterEventName: 'e' } }))).toEqual(['plans[0].pricing.usage']);
     expect(errors(metered({ usage: { enabled: true, priceRef: 'price_m', meterEventName: 'e', counts: 'everything' } }))).toEqual(['plans[0].pricing.usage.counts']);
     expect(JSON.stringify(buildOtoroshiApi({ api: { id: 'a', name: 'x', version: '1', workspace_id: 'ws' }, draft: draft([ok]) }))).not.toContain('price_m');
+  });
+});
+
+describe('the term of a plan', () => {
+  const termed = (term, extra = {}) => defaultPlan({ id: 'p_term', name: 'trial', status: 'published', term, ...extra });
+
+  test('a term ends by the calendar; none by default', () => {
+    expect(termOf(normalizeDraft(draft([defaultPlan({ status: 'published' })])).plans[0])).toBeNull();
+    expect(termEnd('2026-03-10T09:30:00.000Z', { length: 15, unit: 'day' })).toBe('2026-03-25T09:30:00.000Z');
+    expect(termEnd('2026-01-31T12:00:00.000Z', { length: 1, unit: 'month' })).toBe('2026-02-28T12:00:00.000Z');
+    expect(termEnd('2028-01-31T12:00:00.000Z', { length: 1, unit: 'month' })).toBe('2028-02-29T12:00:00.000Z');
+    expect(termEnd('2026-11-29T08:00:00.000Z', { length: 1, unit: 'year' })).toBe('2027-11-29T08:00:00.000Z');
+    expect(termEnd('2028-02-29T08:00:00.000Z', { length: 1, unit: 'year' })).toBe('2029-02-28T08:00:00.000Z');
+    expect(termMs({ length: 2, unit: 'day' })).toBeLessThan(termMs({ length: 1, unit: 'month' }));
+    expect(termMs(null)).toBe(Infinity);
+  });
+
+  test('normalized and checked: its unit, ten years at most, five reminders between 1 and 365 days; paid once, its usage is not billed', () => {
+    const plan = normalizeDraft(draft([termed({ length: '15', unit: 'day', reminders: ['1', 7, 7] })])).plans[0];
+    expect(plan.term).toEqual({ length: 15, unit: 'day', reminders: [7, 1] });
+    expect(normalizeDraft(draft([termed({ length: 0 })])).plans[0].term.length).toBeNull();
+    expect(validateDraft(draft([termed({ length: 15, unit: 'day' })])).ok).toBe(true);
+    const errors = (p) => validateDraft(draft([p])).errors.map((e) => e.path);
+    expect(errors(termed({ length: 2, unit: 'week' }))).toEqual(['plans[0].term.unit']);
+    expect(errors(termed({ length: 11, unit: 'year' }))).toEqual(['plans[0].term.length']);
+    expect(errors(termed({ length: 1, unit: 'year', reminders: [400] }))).toEqual(['plans[0].term.reminders']);
+    expect(errors(termed({ length: 1, unit: 'year', reminders: [30, 14, 7, 3, 2, 1] }))).toEqual(['plans[0].term.reminders']);
+    const metered = { kind: 'paid', amount: 10, currency: 'EUR', usage: { enabled: true, priceRef: 'price_m', meterEventName: 'api_calls' } };
+    expect(errors(termed({ length: 1, unit: 'year' }, { pricing: metered }))).toEqual(['plans[0].term']);
+  });
+
+  test('a subscription starts its term — unless an end was set by hand — and the reminders already due are not sent', () => {
+    const term = { length: 3, unit: 'day', reminders: [7, 1] };
+    const dates = startDates({ request: { term } }, '2026-05-01T10:00:00.000Z');
+    expect(dates).toEqual({ started_at: '2026-05-01T10:00:00.000Z', ending_at: '2026-05-04T10:00:00.000Z', ending_from: 'term', reminded: { for: '2026-05-04T10:00:00.000Z', days: [7] } });
+    expect(startDates({ request: { term }, dates: { ending_at: '2026-06-01T00:00:00.000Z' } }, '2026-05-01T10:00:00.000Z')).toEqual({ started_at: '2026-05-01T10:00:00.000Z' });
+    expect(startDates({ request: {} }, '2026-05-01T10:00:00.000Z')).toEqual({ started_at: '2026-05-01T10:00:00.000Z' });
+    expect(remindersFor('2026-05-10T00:00:00.000Z', [7, 1], Date.parse('2026-05-01T00:00:00.000Z')).days).toEqual([]);
+  });
+
+  test('a shorter term, or a term where there was none, changes the contract', () => {
+    const plan = (term) => normalizeDraft(draft([termed(term)])).plans[0];
+    const none = normalizeDraft(draft([defaultPlan({ status: 'published' })])).plans[0];
+    expect(degradationCodes(none, plan({ length: 1, unit: 'year' }))).toEqual(['term']);
+    expect(degradationCodes(plan({ length: 1, unit: 'year' }), plan({ length: 15, unit: 'day' }))).toEqual(['term']);
+    expect(degradationCodes(plan({ length: 15, unit: 'day' }), plan({ length: 1, unit: 'month' }))).toEqual([]);
+    expect(degradationCodes(plan({ length: 15, unit: 'day' }), none)).toEqual([]);
+  });
+
+  test('it never reaches the gateway', () => {
+    const e = buildOtoroshiApi({ api: { id: 'a', name: 'x', version: '1', workspace_id: 'ws' }, draft: draft([termed({ length: 15, unit: 'day', reminders: [9] })]) });
+    expect(JSON.stringify(e)).not.toContain('reminders');
+    expect(JSON.stringify(e.plans)).not.toContain('"term"');
   });
 });
 
