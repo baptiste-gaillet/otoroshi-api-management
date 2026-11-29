@@ -24,6 +24,8 @@ import * as announcements from '../domain/announcements.js';
 import * as messages from '../domain/messages.js';
 import { usageOf } from '../payments/usage.js';
 import { portalUrl } from '../portal-exposure.js';
+import * as joining from '../domain/joining.js';
+import { portalAuth } from '../auth/settings.js';
 
 const r = new Router();
 
@@ -45,7 +47,8 @@ async function catalogue(ctx) {
     join api_snapshots s on s.id = dep.snapshot_id
     where a.workspace_id = ${ctx.workspace.id} and dep.action = 'deploy' and a.lifecycle in ('published', 'deprecated')
     order by a.slug, a.created_at`;
-  const tags = await identity.userAclTags(ctx.user, ctx.workspace.id);
+  // a person who is not a member — waiting for approval, refused — sees what anybody sees
+  const tags = await identity.userAclTags(ctx.role ? ctx.user : null, ctx.workspace.id);
   const privileged = ctx.user?.is_admin || ['admin', 'producer'].includes(ctx.role);
   return rows.filter((row) => identity.aclAllows(row.content.api.visibility, row.content.api.acl, tags, privileged)).map((row) => ({ row, tags, privileged }));
 }
@@ -151,8 +154,15 @@ async function findEntry(ctx, idOrSlug) {
   return matching[matching.length - 1];
 }
 
-function requireUser(ctx) {
+function requireSignedIn(ctx) {
   if (!ctx.user) throw unauthorized('please sign in');
+}
+
+// what the portal does for its members only: a person signed in who is not one — waiting for
+// approval, refused, a member of another portal — is refused
+function requireUser(ctx) {
+  requireSignedIn(ctx);
+  if (!ctx.role) throw forbidden('you are not a member of this portal yet');
 }
 
 async function myApplicationIds(ctx) {
@@ -176,13 +186,40 @@ r.get('/portal', async ({ ctx, query }) => {
     portal: { ...publicPortal(ctx.workspace.portal), usageHistoryDays: await identity.usageHistoryDays(ctx.workspace) },
     design: { ...portalDesign.publicDesign(shown.design, ctx.workspace, shown.number), preview: !!preview },
     user: ctx.user ? { ...identity.publicUser(ctx.user), role: ctx.role } : null,
+    joining: ctx.user ? await joining.joinState(ctx.workspace, ctx.user, ctx.role) : null,
   };
 });
 
 r.get('/me', async ({ ctx }) => {
-  requireUser(ctx);
+  requireSignedIn(ctx);
   const teams = await identity.listTeams(ctx.workspace.id, ctx.user.id);
   return { user: identity.publicUser(ctx.user), role: ctx.role, teams };
+});
+
+// joining the portal: what it asks the people who join, whether they wait for an administrator, and
+// where the person signed in stands — for the sign-up page too, before any account
+r.get('/join', async ({ ctx }) => {
+  const form = await joining.joinForm(ctx.workspace);
+  const j = joining.joiningOf(ctx.workspace.portal);
+  return {
+    approval: j.approval,
+    identity_provider_exempt: j.identityProviderExempt,
+    retry_after_days: j.retryAfterDays,
+    fields: form.fields,
+    motivation: form.motivation,
+    state: ctx.user ? await joining.joinState(ctx.workspace, ctx.user, ctx.role) : null,
+  };
+});
+
+// a person signed in who is not a member: the form answered, they join — or ask to, and wait. Not
+// while a request of theirs waits, nor before the delay after a refusal
+r.post('/join', async ({ ctx, body }) => {
+  requireSignedIn(ctx);
+  // the identity provider signed them in: an account of no password, on a portal that has one
+  const idp = !ctx.user.password_hash && portalAuth(ctx.workspace).oidc.enabled;
+  if (!ctx.role && !ctx.workspace.portal?.selfSignup && !idp) throw forbidden('you are not a member of this portal');
+  // the exemption of the identity provider is decided as it signs the person in, never here
+  return joining.join(ctx, ctx.workspace, ctx.user, { via: 'portal', recordedVia: idp ? 'oidc' : 'portal', answers: body?.answers, motivation: body?.motivation });
 });
 
 // the typed fields the portal asks: the request form of a subscription, the application fields
@@ -243,7 +280,7 @@ r.get('/apis/:api/reviews', async ({ ctx, params }) => {
   return {
     rating: list.length ? { average: Math.round((list.reduce((s, r) => s + r.rating, 0) / list.length) * 10) / 10, count: list.length } : null,
     reviews: list.map(({ user_id, hidden, hidden_by, ...r }) => ({ ...r, mine: user_id === ctx.user?.id })),
-    can_review: await discovery.canReview(ctx.user, ctx.workspace.id, entry.row.slug),
+    can_review: !!ctx.role && (await discovery.canReview(ctx.user, ctx.workspace.id, entry.row.slug)),
   };
 });
 
@@ -392,7 +429,7 @@ const mySub = async (ctx, id) => {
 
 // the consumer's own subscriptions to an api, the ones it can call with: what the composer offers
 r.get('/apis/:api/my-subscriptions', async ({ ctx, params }) => {
-  if (!ctx.user) return [];
+  if (!ctx.user || !ctx.role) return [];
   const entry = await findEntry(ctx, params.api);
   const apps = await applications.listApplications(ctx.workspace.id, { userId: ctx.user.id });
   const ids = new Set(apps.map((a) => a.id));
@@ -471,12 +508,13 @@ r.post('/subscriptions/:sub/transfer/consent', async ({ ctx, params, body }) =>
 
 // the open notifications of the consumer, searched (title, body) and paged on the server
 r.get('/notifications', async ({ ctx, query }) => {
-  requireUser(ctx);
+  // the outcome of a request to join is told to a person who is not a member
+  requireSignedIn(ctx);
   const page = await notifications.searchFor(ctx.user, ctx.workspace.id, 'portal', pageParams(query, { defaultLimit: 50, max: 200 }));
   return { unread: await notifications.unreadCount(ctx.user, ctx.workspace.id, 'portal'), ...page };
 });
 r.post('/notifications/read', async ({ ctx }) => {
-  requireUser(ctx);
+  requireSignedIn(ctx);
   await notifications.markRead(ctx.user, ctx.workspace.id, 'portal');
   return { ok: true };
 });

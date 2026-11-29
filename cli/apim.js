@@ -46,6 +46,13 @@ Commands:
   gateway setup                        what the product needs on the gateway, created or repaired:
 ${SETUP_HELP}
   workspaces list
+  members list <ws> [--q text]         the members of a workspace, their roles and their metadata
+  members requests <ws> [--status pending|accepted|rejected|all] [--q text]
+                                       the people who ask to join the portal (default: the ones waiting)
+  members show <ws> <request|email>    a request: the answers, the motivation, the earlier requests
+  members accept <ws> <request|email> [--message m]
+  members reject <ws> <request|email> [--message m] [--never]
+                                       declined: they may ask again after the delay of the portal, or --never
   apis list <ws>
   apis get <ws> <api>                  the declarative document of an api-version (-o yaml)
   apis changes <ws> <api>              what the draft changes since the last snapshot
@@ -321,6 +328,32 @@ async function main() {
     }
     case 'workspaces':
       return print(await call('GET', '/workspaces'), [['slug', 'slug'], ['name', 'name'], ['id', 'id']]);
+    case 'members': {
+      const answers = (x) => Object.entries(x.answers || x.metadata || {}).map(([k, v]) => `${k}=${v}`).join(' ');
+      if (sub === 'list' || !sub) {
+        const q = String(flags.q || '').toLowerCase();
+        const list = (await call('GET', `${ws(a1)}/members`)).filter((m) => !q || `${m.email} ${m.name} ${m.role} ${answers(m)}`.toLowerCase().includes(q));
+        return print(list, [['email', 'email'], ['name', 'name'], ['role', 'role'], ['metadata', answers], ['id', 'id']]);
+      }
+      if (sub === 'requests') {
+        const q = new URLSearchParams({ limit: '200' });
+        const status = flags.status === undefined ? 'pending' : flags.status;
+        if (status && status !== 'all') q.set('status', status);
+        if (flags.q) q.set('q', flags.q);
+        const r = await call('GET', `${ws(a1)}/membership-requests?${q}`);
+        if (OUTPUT !== 'table') return print(r);
+        return print(r.items, [['email', 'email'], ['status', (x) => (x.blocked ? 'rejected (for good)' : x.status)], ['via', 'via'], ['asked', 'created_at'], ['answers', answers], ['id', 'id']]);
+      }
+      const target = encodeURIComponent(need(a2, '<request|email>'));
+      if (sub === 'show') return print(await call('GET', `${ws(a1)}/membership-requests/${target}`));
+      if (sub === 'accept' || sub === 'reject') {
+        const body = sub === 'accept' ? { message: flags.message || '' } : { message: flags.message || '', retry: flags.never ? 'never' : 'delay' };
+        const r = await call('POST', `${ws(a1)}/membership-requests/${target}/${sub}`, body);
+        if (OUTPUT !== 'table') return print(r);
+        return console.log(`${r.email}: ${r.status}${r.status === 'rejected' ? (r.blocked ? ', may not ask again' : `, may ask again from ${String(r.retry_at).slice(0, 10)}`) : `, ${r.member}`}`);
+      }
+      throw new Error('members list|requests|show|accept|reject');
+    }
     case 'apis': {
       const w = a1;
       const api = a2;

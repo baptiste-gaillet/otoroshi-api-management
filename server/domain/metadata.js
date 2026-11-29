@@ -6,7 +6,8 @@ import { db, newId } from '../db/index.js';
 import { badRequest } from '../http/router.js';
 import { audit } from './audit.js';
 
-export const SCOPES = ['workspace', 'api', 'plan', 'subscription', 'application'];
+// member: a person in a workspace — the fields marked for the portal are what it asks the people who join
+export const SCOPES = ['workspace', 'api', 'plan', 'subscription', 'application', 'member'];
 export const TYPES = ['string', 'text', 'number', 'boolean', 'date', 'url', 'email', 'enum'];
 
 export async function listFields(workspaceId, scope = null) {

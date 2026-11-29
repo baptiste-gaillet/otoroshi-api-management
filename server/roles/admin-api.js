@@ -47,6 +47,7 @@ import * as sharedResources from '../domain/resources.js';
 import { deleteUser, isBootstrapAdmin } from '../domain/people.js';
 import { usageOf } from '../payments/usage.js';
 import * as reports from '../domain/reports.js';
+import * as joining from '../domain/joining.js';
 
 const r = new Router();
 
@@ -463,6 +464,7 @@ r.get('/workspaces/:ws', async ({ ctx, params }) => {
 r.put('/workspaces/:ws', async ({ ctx, params, body }) => {
   const c = await ws(ctx, params, ['admin']);
   if (body.metadata !== undefined) body.metadata = await metadata.checkValues(c.workspace.id, 'workspace', body.metadata);
+  if (body.portal?.joining !== undefined) body.portal.joining = joining.normalizeJoining(body.portal.joining);
   return withPortal(await identity.updateWorkspace(c, c.workspace, body));
 });
 
@@ -677,9 +679,42 @@ r.post('/workspaces/:ws/members', async ({ ctx, params, body }) => {
     if (!body.email) throw badRequest('email is required');
     user = await identity.createUser({ email: body.email, name: body.name, password: body.password || crypto.randomUUID() });
   }
-  await identity.addMember(c.workspace.id, user.id, body.role || 'consumer');
+  await identity.addMember(c.workspace.id, user.id, body.role || 'consumer', { by: ctx.user?.email || null });
   await audit(c, { action: 'workspace.member.set', entityKind: 'user', entityId: user.id, summary: `${user.email} is ${body.role || 'consumer'}` });
   return { user_id: user.id, role: body.role || 'consumer' };
+});
+
+// the metadata of a membership: the answers given on the way in, and the member fields the
+// administrators fill
+r.put('/workspaces/:ws/members/:user/metadata', async ({ ctx, params, body }) => {
+  const c = await ws(ctx, params, ['admin']);
+  const values = await metadata.checkValues(c.workspace.id, 'member', body || {}, { requireAll: false });
+  const saved = await identity.setMemberMetadata(c.workspace.id, params.user, values);
+  await audit(c, { action: 'workspace.member.metadata', entityKind: 'user', entityId: params.user, summary: 'member metadata updated' });
+  return saved;
+});
+
+// ---------------------------------------------------------------- the people who ask to join the portal
+
+// the requests, for the administrators of the workspace: who asks, their answers, the decisions
+r.get('/workspaces/:ws/membership-requests', async ({ ctx, params, query }) => {
+  const c = await ws(ctx, params, ['admin']);
+  return joining.listRequests(c.workspace.id, { ...pageParams(query, { defaultLimit: 50, max: 200 }), status: query.get('status') || null });
+});
+
+r.get('/workspaces/:ws/membership-requests/:request', async ({ ctx, params }) => {
+  const c = await ws(ctx, params, ['admin']);
+  return joining.requestDetail(c.workspace.id, params.request);
+});
+
+r.post('/workspaces/:ws/membership-requests/:request/accept', async ({ ctx, params, body }) => {
+  const c = await ws(ctx, params, ['admin']);
+  return joining.acceptRequest(c, await joining.getRequest(c.workspace.id, params.request), { message: body?.message || '' });
+});
+
+r.post('/workspaces/:ws/membership-requests/:request/reject', async ({ ctx, params, body }) => {
+  const c = await ws(ctx, params, ['admin']);
+  return joining.rejectRequest(c, await joining.getRequest(c.workspace.id, params.request), { message: body?.message || '', retry: body?.retry || 'delay' });
 });
 
 r.delete('/workspaces/:ws/members/:user', async ({ ctx, params }) => {

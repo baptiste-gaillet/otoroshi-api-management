@@ -767,6 +767,37 @@ create table conversation_reads (
 );
 `,
   },
+  {
+    version: '0025_membership_requests',
+    sql: `
+-- joining a portal: a person who comes for the first time asks, when the workspace holds its new
+-- members for approval, and waits for an administrator. The answers to the form of the workspace are
+-- kept with the decision they were judged on; once accepted, they are the metadata of the membership —
+-- this person in this workspace, not the person
+alter table workspace_members add column metadata jsonb not null default '{}';
+
+create table membership_requests (
+  id text primary key,
+  workspace_id text not null references workspaces(id) on delete cascade,
+  user_id text not null references users(id) on delete cascade,
+  status text not null default 'pending', -- pending | accepted | rejected
+  via text not null default 'portal', -- portal (a local account) | oidc (the identity provider)
+  answers jsonb not null default '{}',
+  motivation text not null default '',
+  decided_by text,
+  decided_at timestamptz,
+  message text not null default '',
+  -- after a rejection: when the person may ask again, or never (blocked)
+  retry_at timestamptz,
+  blocked boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index membership_requests_of_workspace on membership_requests(workspace_id, status, created_at desc);
+create index membership_requests_of_person on membership_requests(user_id, workspace_id, created_at desc);
+-- one request waiting per person and workspace
+create unique index membership_requests_one_pending on membership_requests(workspace_id, user_id) where status = 'pending';
+`,
+  },
 ];
 
 export const analyticsMigrations = [

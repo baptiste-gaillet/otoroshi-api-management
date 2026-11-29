@@ -232,10 +232,22 @@ export async function deleteWorkspace(ctx, ws) {
 // dashboards and the reports, nothing else —, consumer on the portal
 export const MEMBER_ROLES = ['admin', 'producer', 'viewer', 'consumer'];
 
-export async function addMember(workspaceId, userId, role) {
+// a member never waits: a request of theirs still waiting is accepted with them — by whoever adds
+// them, an administrator, an owner of a team —, its answers the metadata of the membership
+export async function addMember(workspaceId, userId, role, { metadata = null, by = null } = {}) {
   if (!MEMBER_ROLES.includes(role)) throw badRequest(`role must be one of ${MEMBER_ROLES.join(', ')}`);
-  await db`insert into workspace_members (workspace_id, user_id, role) values (${workspaceId}, ${userId}, ${role})
+  const waiting = (await db`update membership_requests set status = 'accepted', decided_by = ${by}, decided_at = now()
+    where workspace_id = ${workspaceId} and user_id = ${userId} and status = 'pending' returning answers`)[0];
+  const values = metadata || waiting?.answers || {};
+  await db`insert into workspace_members (workspace_id, user_id, role, metadata) values (${workspaceId}, ${userId}, ${role}, ${values})
     on conflict (workspace_id, user_id) do update set role = excluded.role`;
+}
+
+// the metadata of a membership: the answers given on the way in, the fields an administrator fills
+export async function setMemberMetadata(workspaceId, userId, metadata) {
+  const rows = await db`update workspace_members set metadata = ${metadata} where workspace_id = ${workspaceId} and user_id = ${userId} returning metadata`;
+  if (!rows[0]) throw notFound('not a member of this workspace');
+  return rows[0].metadata;
 }
 
 export async function membership(workspaceId, userId) {
@@ -244,7 +256,7 @@ export async function membership(workspaceId, userId) {
 }
 
 export async function listMembers(workspaceId) {
-  return db`select u.id, u.email, u.name, u.tags, m.role, m.created_at from workspace_members m
+  return db`select u.id, u.email, u.name, u.tags, m.role, m.metadata, m.created_at from workspace_members m
     join users u on u.id = m.user_id where m.workspace_id = ${workspaceId} order by u.email`;
 }
 
@@ -300,7 +312,7 @@ export async function setTeamMember(ctx, team, userId, role = 'member') {
   await db`insert into team_members (team_id, user_id, role) values (${team.id}, ${userId}, ${role})
     on conflict (team_id, user_id) do update set role = excluded.role`;
   // a team member has to be a workspace member
-  if (!(await membership(team.workspace_id, userId))) await addMember(team.workspace_id, userId, 'consumer');
+  if (!(await membership(team.workspace_id, userId))) await addMember(team.workspace_id, userId, 'consumer', { by: ctx?.user?.email || null });
   await audit(ctx, { action: 'team.member.set', workspaceId: team.workspace_id, entityKind: 'team', entityId: team.id, summary: `${user.email} is ${role} of ${team.name}` });
 }
 

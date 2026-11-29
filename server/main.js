@@ -12,6 +12,7 @@ import { checkProductionConfig, config, hasRole } from './config.js';
 import { migrateAll } from './db/index.js';
 import { errorResponse, json, parseCookies, readJson, HttpError } from './http/router.js';
 import * as identity from './domain/identity.js';
+import * as joining from './domain/joining.js';
 import { adminRouter } from './roles/admin-api.js';
 import * as portalDesign from './domain/portal-design.js';
 import { portalRouter, testProxy } from './roles/portal-api.js';
@@ -264,6 +265,8 @@ async function handlePortal(req, url, server) {
   const cookies = parseCookies(req);
   const user = await identity.sessionUser(cookies[PORTAL_COOKIE], 'portal');
   const role = user ? (user.is_admin ? 'admin' : await identity.membership(ws.id, user.id)) : null;
+  // a person signed in who is not a member — waiting for approval, refused, or a member of another
+  // portal — is known, and has no right here
   const ctx = { user, workspace: ws, role, via: 'portal', ip: clientIp(req, server) };
 
   // the files of the design: its assets by digest, its script — served only where the portal allows
@@ -284,6 +287,10 @@ async function handlePortal(req, url, server) {
         return redirect(`${base}/signin?error=${encodeURIComponent(`identity provider unreachable: ${e.message}`)}`);
       }
     }
+    const signedIn = (u, body = {}) => async () => {
+      const s = await identity.createSession(u.id, 'portal');
+      return json({ user: identity.publicUser(u), ...body }, 200, { 'set-cookie': cookie(PORTAL_COOKIE, s.id, { path: '/', maxAge: config.sessionTtlMs / 1000 }) });
+    };
     if (path.startsWith('/auth/oidc/callback') && pauth.oidc.enabled) {
       const url = new URL(req.url);
       try {
@@ -291,12 +298,22 @@ async function handlePortal(req, url, server) {
         const id = await completeLogin(pauth.oidc, { code: url.searchParams.get('code'), state: url.searchParams.get('state') });
         if (id.context?.workspace !== ws.id) throw new Error('this login was started on another portal');
         const u = await identity.externalUser(id, `oidc:${ws.slug}`);
-        // the workspace's own IdP vouches for its members: they join the portal as consumers
-        if (!u.is_admin && !(await identity.membership(ws.id, u.id))) await identity.addMember(ws.id, u.id, 'consumer');
-        await identity.personalTeam({ user: u, via: 'portal' }, ws.id, u);
-        const s = await identity.createSession(u.id, 'portal');
         const next = String(id.context?.next || '/').startsWith('/') ? id.context.next : '/';
-        return redirect(`${base}${next}`, { 'set-cookie': cookie(PORTAL_COOKIE, s.id, { path: '/', maxAge: config.sessionTtlMs / 1000 }) });
+        const member = u.is_admin || (await identity.membership(ws.id, u.id));
+        // the workspace's own IdP vouches for who its people are: they join as consumers at once — or
+        // they ask, when the workspace holds its new members for approval; the form of the workspace,
+        // when it has one, is filled on the portal first. A workspace may let the people of its IdP in
+        // as before, without the form or the review
+        let to = next;
+        if (!member) {
+          const state = await joining.joinState(ws, u, null);
+          const exempt = joining.joiningOf(ws.portal).identityProviderExempt;
+          const after = state.status === 'none' && (exempt || !(await joining.asksForm(ws))) ? await joining.join({ via: 'portal' }, ws, u, { via: 'oidc' }, { checked: true }) : state;
+          if (after.status !== 'member') to = `/join?next=${encodeURIComponent(next)}`;
+        }
+        if (u.is_admin || (await identity.membership(ws.id, u.id))) await identity.personalTeam({ user: u, via: 'portal' }, ws.id, u);
+        const s = await identity.createSession(u.id, 'portal');
+        return redirect(`${base}${to}`, { 'set-cookie': cookie(PORTAL_COOKIE, s.id, { path: '/', maxAge: config.sessionTtlMs / 1000 }) });
       } catch (e) {
         return redirect(`${base}/signin?error=${encodeURIComponent(e.message)}`);
       }
@@ -306,22 +323,24 @@ async function handlePortal(req, url, server) {
       const body = await readJson(req);
       const u = await identity.checkPassword(body.email, body.password);
       if (!u) return json({ error: 'invalid credentials' }, 401);
-      if (!u.is_admin && !(await identity.membership(ws.id, u.id))) {
-        if (!ws.portal?.selfSignup) return json({ error: 'you are not a member of this portal' }, 403);
-        await identity.addMember(ws.id, u.id, 'consumer');
-      }
-      const s = await identity.createSession(u.id, 'portal');
-      return json({ user: identity.publicUser(u) }, 200, { 'set-cookie': cookie(PORTAL_COOKIE, s.id, { path: '/', maxAge: config.sessionTtlMs / 1000 }) });
+      if (u.is_admin || (await identity.membership(ws.id, u.id))) return signedIn(u, { joining: { status: 'member' } })();
+      // not a member yet: a request of theirs, waiting or refused, is shown to them
+      const state = await joining.joinState(ws, u, null);
+      if (state.status !== 'none') return signedIn(u, { joining: state })();
+      if (!ws.portal?.selfSignup) return json({ error: 'you are not a member of this portal' }, 403);
+      // nothing to ask: they join, or ask to, as they sign in; otherwise the portal leads them to the form
+      if (!(await joining.asksForm(ws))) return signedIn(u, { joining: await joining.join({ via: 'portal' }, ws, u, { via: 'portal' }, { checked: true }) })();
+      return signedIn(u, { joining: state })();
     }
     if (path === '/auth/signup' && req.method === 'POST') {
       if (!ws.portal?.selfSignup || !pauth.localLogin) return json({ error: 'self signup is disabled on this portal' }, 403);
       const body = await readJson(req);
       if (!body.password || body.password.length < 8) return json({ error: 'the password must have at least 8 characters' }, 400);
+      // the answers checked before the account exists: a refused form leaves nothing behind
+      const given = await joining.checkAnswers(ws, { answers: body.answers, motivation: body.motivation });
       const u = await identity.createUser({ email: body.email, name: body.name, password: body.password });
-      await identity.addMember(ws.id, u.id, 'consumer');
-      await identity.personalTeam({ user: u, via: 'portal' }, ws.id, u);
-      const s = await identity.createSession(u.id, 'portal');
-      return json({ user: identity.publicUser(u) }, 200, { 'set-cookie': cookie(PORTAL_COOKIE, s.id, { path: '/', maxAge: config.sessionTtlMs / 1000 }) });
+      const state = await joining.join({ via: 'portal' }, ws, u, { via: 'portal', ...given }, { checked: true });
+      return signedIn(u, { joining: state })();
     }
     if (path === '/auth/logout' && req.method === 'POST') {
       await identity.deleteSession(cookies[PORTAL_COOKIE]);

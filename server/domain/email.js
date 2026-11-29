@@ -45,8 +45,10 @@ export const EMAIL_KINDS = {
     'api.deprecated',
     'api.archived',
     'message.reply',
+    'membership.accept',
+    'membership.reject',
   ],
-  console: ['subscription.request', 'subscription.transfer.request', 'subscription.transfer.decline', 'pin.behind', 'webhook.failing', 'webhook.disabled', 'message.received'],
+  console: ['subscription.request', 'subscription.transfer.request', 'subscription.transfer.decline', 'pin.behind', 'webhook.failing', 'webhook.disabled', 'message.received', 'membership.request'],
 };
 
 const env = process.env;
