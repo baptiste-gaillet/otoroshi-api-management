@@ -222,7 +222,9 @@ const priceOf = (plan) => {
     kind: plan.pricing.kind,
     currency: plan.pricing.currency,
     amount: paid ? Number(plan.pricing.amount) || 0 : 0,
-    interval: plan.pricing.interval,
+    // a plan with a term is paid once for it: its price is the price of the term
+    interval: plan.term?.length ? 'term' : plan.pricing.interval,
+    term: plan.term?.length ? { length: plan.term.length, unit: plan.term.unit } : null,
     unit_amount: usage ? Number(plan.pricing.usage.unitAmount) || 0 : null,
     counts: usage ? plan.pricing.usage.counts : null,
   };
@@ -375,7 +377,7 @@ export function table(report) {
     ...(priced
       ? [
           { header: 'Plan price', format: 'decimal', value: (r) => (r.price?.kind === 'paid' ? r.price.amount : null) },
-          { header: 'Per', value: (r) => (r.price?.kind === 'paid' ? r.price.interval : r.price ? 'free' : '') },
+          { header: 'Per', value: (r) => (r.price?.kind === 'paid' ? (r.price.term ? `${r.price.term.length} ${r.price.term.unit}${r.price.term.length > 1 ? 's' : ''}, once` : r.price.interval) : r.price ? 'free' : '') },
           { header: 'Price per call', format: 'decimal', value: (r) => r.price?.unit_amount },
           { header: 'Calls billed', value: (r) => r.price?.counts || '' },
         ]
