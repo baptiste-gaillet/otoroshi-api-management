@@ -27,7 +27,9 @@ Two faces of one thing, plus the two services that carry them:
 - **a developer portal** per workspace (`/<workspace>/`) — consumers browse the catalogue, read the
   documentation and the announcements, try the API (Scalar), subscribe from their applications, get
   their credentials — a key per subscription, or one for every API of an application —, follow
-  their consumption, key by key, and write to the workspace, the team of the API answering;
+  their consumption, key by key, and write to the workspace, the team of the API answering; the
+  people who join it answer its questions and, when the workspace wants it, wait for an
+  administrator's approval;
 - **an admin API** (`/api`) — the only way to do anything; the console uses the very same router;
 - **an ingester** (`/ingest`) — receives Otoroshi events and stores them computed (attributed to
   api, plan, subscription, application) and, optionally, raw.

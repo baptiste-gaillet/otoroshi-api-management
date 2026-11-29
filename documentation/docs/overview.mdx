@@ -33,8 +33,9 @@ able to*: every projected Otoroshi entity stays readable, reachable and reclaima
 | Admin API | `/api` | the only way to do anything in the product — the console uses the very same router |
 | Ingester | `/ingest` | receives Otoroshi events and stores them attributed to APIs, plans, subscriptions and applications |
 
-A person of a portal writes to the workspace — [messages](./messages.mdx), routed to the team that
-answers. Its people are told what concerns them in the product, and [by email](./concepts/applications-and-subscriptions.mdx#by-email)
+A person who joins a portal answers its questions and, when the workspace wants it,
+[waits for an administrator's approval](./developer-portal.mdx#joining-the-portal). A person of a
+portal writes to the workspace — [messages](./messages.mdx), routed to the team that answers. Its people are told what concerns them in the product, and [by email](./concepts/applications-and-subscriptions.mdx#by-email)
 when a workspace turns it on; its events reach other systems through [webhooks](./webhooks.mdx), signed
 as Standard Webhooks, retried and replayed.
 

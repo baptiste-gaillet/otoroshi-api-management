@@ -51,7 +51,10 @@ button label, and whether local accounts stay open on that portal. Redirect URI:
 ```
 
 People signing in with the workspace's own provider join its portal as **consumers**, with their
-implicit personal team, and come back to the page that asked them to sign in. The provider's secret
+implicit personal team, and come back to the page that asked them to sign in — unless the portal
+[holds its new members for approval](./developer-portal.mdx#joining-the-portal) or asks them its
+questions: they answer them on the portal, then wait for an administrator like the others, or — the
+portal deciding so — come in as before. The provider's secret
 is never returned by any API, and never in the public portal settings.
 
 ## Via Otoroshi

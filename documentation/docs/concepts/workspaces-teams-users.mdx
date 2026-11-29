@@ -32,6 +32,11 @@ carries a role:
 | `viewer` | read the dashboards of usage and the [reports](../reports.mdx) in the console, nothing else — the people of the business |
 | `consumer` | use the developer portal; no access to the console |
 
+A membership carries its **metadata** too — the member fields of the workspace: what the person
+answered when they [joined the portal](../developer-portal.mdx#joining-the-portal), and what the
+administrators fill. A person who signs up on a portal becomes a consumer at once, or once an
+administrator accepts them when the portal holds its new members for approval.
+
 **Installation administrators** (`APIM_BOOTSTRAP_ADMINS`, or created with *admin* in Global
 settings) can do everything everywhere. Who sees what, screen by screen:
 [Who sees what in the console](./roles-and-permissions.mdx). An administrator only sees the users who are members of

@@ -20,8 +20,9 @@ provider. It is served at `/<workspace>/` (or `<workspace>.<domain>/`, see
 **Developer portal**, in the sidebar of the console, is the page of the portal: its **design** —
 the default template, a theme, or templates; its title, tagline, accent colour, logo and home, see
 [The design of a portal](./portal-design.mdx) — and its **settings**: the interface languages
-(English and French ship today) and default language, self signup, the categories of its catalogue,
-and the workspace's [identity provider](./authentication.mdx#portal). The portal follows the
+(English and French ship today) and default language, self signup, who [joins it](#joining-the-portal)
+and what it asks them, the categories of its catalogue, and the workspace's
+[identity provider](./authentication.mdx#portal). The portal follows the
 visitor's light / dark / system preference.
 
 ## Pages
@@ -99,6 +100,66 @@ console uses too — a method, a path among the resources of the API, a query, h
 request goes through the gateway with the credentials of one of the consumer's own active
 subscriptions to the API (an API key or client credentials), or none, and the composer shows the
 response: status, headers, body, duration.
+
+## Joining the portal
+
+A person **joins** the portal the first time they come in — by signing up, by signing in with an
+account of the installation that is not a member yet, or through the workspace's
+[identity provider](./authentication.mdx#portal) — and becomes a **consumer** of the workspace, with
+their personal team. By default they join at once.
+
+**Developer portal › Settings › New members** changes that, for the people who join from then on —
+the members already there are not affected:
+
+| Setting | What it does |
+|---|---|
+| **New members wait for approval** | a person who joins asks, and waits until an administrator of the workspace accepts them. Off by default |
+| **Days before a refused person may ask again** | from 1 to 365, 7 by default |
+| **Identity provider** — *its people join at once, as before* | the provider vouches for who a person is, not for their access: by default its people answer the questions and wait like the others; this switch lets them in as before, without the questions or the review |
+| **Questions** | the **member** [metadata fields](./concepts/metadata.mdx) marked *portal* — typed, required or not, translated —, and a **motivation**, required or not, with its question in each language of the portal |
+
+The questions are asked at sign-up, or on the page **Join** of the portal for a person already signed
+in; they are asked whether new members wait or not. The answers belong to the **membership** — this
+person in this workspace, not the person, who may join several —: kept on the request with the
+decision they were judged on, and, once accepted, the metadata of the member, which the
+administrators read and complete in **Workspace settings › Members**.
+
+### Waiting
+
+A person whose request waits is signed in, and has no right: they see what any visitor sees — the
+public APIs —, create no application, subscribe to nothing; no personal team is made for them. Every
+page of the portal tells them where they stand, and **Join** shows their request and its answers.
+The same goes for a person signed in who is not a member — a member of another portal of the
+installation, for instance.
+
+They cannot ask again while their request waits.
+
+### The review
+
+The administrators of the workspace — they alone: not its producers — are told of each request
+(notification, and email when the workspace sends them), and review them in **Workspace settings ›
+Members › Requests to join**, counted beside the settings in the navigation: who asks, how they came,
+their answers and their motivation, their earlier requests. They accept, or reject with a message:
+
+- **accepted**: a consumer of the workspace at once, with their personal team;
+- **rejected**: told why; they may ask again — with new answers — once the delay of the portal has
+  passed, or **never**, when the reviewer says so. A request rejected can still be accepted
+  afterwards.
+
+The person is told either way, in their notifications and by email. A person an administrator adds as
+a member, or adds to a team, never waits: their request, if one waits, is accepted with them. The
+installation administrators never wait.
+
+The trail records `membership.request`, `membership.accept` and `membership.reject` — and
+`membership.join` when a person joins at once —, which the [webhooks](./webhooks.mdx) can send.
+Nothing of this reaches the gateway.
+
+```bash
+otoroshi-apim members requests default                  # the requests waiting
+otoroshi-apim members show default nina@bookworms.test  # the answers, the motivation, the earlier ones
+otoroshi-apim members accept default nina@bookworms.test --message "Welcome"
+otoroshi-apim members reject default nina@bookworms.test --message "Which library?"   # --never: no new request
+```
 
 ## Subscribing
 

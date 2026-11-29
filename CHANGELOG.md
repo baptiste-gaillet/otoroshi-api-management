@@ -85,7 +85,25 @@ The notes of each release: the section of a version is the body of its GitHub re
   of what they are filtered on; an embedded dashboard opens in Observability.
 - The rollups keep the calls refused for their quota (429) apart (migration of the analytics database).
 
+- **New members of a portal may wait for an administrator's approval** (**Developer portal ›
+  Settings › New members**, off by default): a person who joins — signing up, with an account of the
+  installation, through the identity provider — asks, and waits signed in, seeing the public APIs and
+  acting on nothing, until an administrator of the workspace accepts them or not (**Workspace settings
+  › Members › Requests to join**, counted in the navigation; the admin API; `otoroshi-apim members`).
+  Rejected with a message, they may ask again — with new answers — once the delay of the portal has
+  passed (7 days by default), never while a request waits, or never, the reviewer deciding so. The
+  people of the identity provider may come in as before. Each side told, by email too.
+- **Questions on the way in**: the **member** metadata fields marked for the portal, and a
+  motivation, asked to the people who join — at sign-up, or on the page **Join** —; the answers kept
+  with the decision they were judged on, then the metadata of the membership, which the
+  administrators read and complete (`PUT …/members/<user>/metadata`). Audited as `membership.request`,
+  `membership.accept`, `membership.reject` and `membership.join`. A migration of the database.
+
 ### Fixed
+
+- **A person signed in on one portal was signed in on the others of the installation** served by
+  path: not a member there, they still saw its APIs for signed-in people and could create applications
+  in it. A portal now acts only for its members; anyone else sees what any visitor sees.
 
 - **The drift reports and the APIs of the gateway no workspace manages** (`GET /api/gateway/drift-reports`,
   `GET /api/gateway/unmanaged-apis`) answered anyone signed in — a consumer of a portal too, the second

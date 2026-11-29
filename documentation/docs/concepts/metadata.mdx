@@ -16,11 +16,11 @@ An administrator declares the fields of the workspace in **Workspace settings �
 
 | Attribute | Values |
 |---|---|
-| scope | `workspace`, `api`, `plan`, `subscription`, `application` |
+| scope | `workspace`, `api`, `plan`, `subscription`, `application`, `member` (a person in the workspace) |
 | key | lowercase, stable — what the API and the exports carry |
 | type | `string`, `text`, `number`, `boolean`, `date`, `url`, `email`, `enum` (with options) |
 | required | a missing value is an error |
-| portal | subscription scope: asked in the request form · application scope: filled by the consumer |
+| portal | subscription scope: asked in the request form · application scope: filled by the consumer · member scope: asked to the people who join the portal |
 | help | shown under the field |
 | translations | the label and the help in other languages — `{"fr": {"label": …, "help": …}}`: the console and the portal show the ones of the reader's language, the label and the help otherwise |
 
@@ -45,6 +45,11 @@ The `PUT` replaces the whole set: the field list is a document the administrator
   portal's subscribe dialog, validated, stored on the subscription and shown to the reviewer. The
   other subscription fields are filled by producers from the subscription review.
 - **Plans**: a required plan field missing on a plan is a draft error — it blocks the publication.
+- **Joining the portal**: the member fields marked *portal* are asked to the people who
+  [join it](../developer-portal.mdx#joining-the-portal) — at sign-up, or on its page **Join** —, kept
+  on their request and, once they are members, on their membership; the other member fields are
+  filled by the administrators, in **Workspace settings › Members** (`PUT
+  /api/workspaces/<ws>/members/<user>/metadata`).
 - **APIs, applications, the workspace**: checked when they are saved.
 
 ## Never projected
