@@ -72,7 +72,7 @@ function publicPlan(p, draft) {
     terms: p.terms.enabled ? { url: p.terms.url, page: p.terms.pageSlug } : null,
     usage_statement: p.usageStatement.enabled ? { required: p.usageStatement.required, prompt: p.usageStatement.prompt } : null,
     // a fixed term: its subscriptions end that long after they start (a paid one is paid once for it)
-    term: p.term.length ? { length: p.term.length, unit: p.term.unit } : null,
+    term: p.term.length ? { length: p.term.length, unit: p.term.unit, renewable: p.term.renewal.enabled } : null,
     pricing:
       p.pricing.kind === 'paid'
         ? {
@@ -383,7 +383,7 @@ r.get('/applications/:app', async ({ ctx, params }) => {
   const app = await applications.getApplication(ctx.workspace.id, params.app);
   await applications.requireSeeApplication(ctx, app);
   const subs = await subscriptions.listSubscriptions(ctx.workspace.id, { applicationId: app.id });
-  const withCreds = await Promise.all(subs.map(async (s) => ({ ...s, credentials: await subscriptions.credentialsOf(s.id) })));
+  const withCreds = await Promise.all(subs.map(async (s) => ({ ...s, credentials: await subscriptions.credentialsOf(s.id), renewal: await subscriptions.renewalState(s) })));
   await audit(ctx, { action: 'credential.read', entityKind: 'application', entityId: app.id, summary: `credentials of ${app.name} read from the portal`, via: 'portal' });
   return { ...app, subscriptions: withCreds, shared_key: await applications.sharedCredentialOf(app.id) };
 });
@@ -507,6 +507,9 @@ r.post('/subscriptions/:sub/transfer', async ({ ctx, params, body }) => {
 r.post('/subscriptions/:sub/transfer/consent', async ({ ctx, params, body }) =>
   subscriptions.answerTransfer(ctx, await mySub(ctx, params.sub), { accept: !!body.accept }, { side: 'consumer' })
 );
+// another term: at once, reviewed, or paid first — as the plan says; and dropped while it waits
+r.post('/subscriptions/:sub/renew', async ({ ctx, params }) => subscriptions.requestRenewal(ctx, await mySub(ctx, params.sub)));
+r.post('/subscriptions/:sub/renewal/drop', async ({ ctx, params }) => subscriptions.dropRenewal(ctx, await mySub(ctx, params.sub)));
 
 // the open notifications of the consumer, searched (title, body) and paged on the server
 r.get('/notifications', async ({ ctx, query }) => {

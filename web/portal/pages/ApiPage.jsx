@@ -490,7 +490,7 @@ export function PlanCard({ plan, onSubscribe, user }) {
           {plan.term && (
             <div>
               <dt>{t('plan.termFact')}</dt>
-              <dd>{t('plan.termValue', { term: termLabel(t, plan.term) })}</dd>
+              <dd>{t(plan.term.renewable ? 'plan.termRenewable' : 'plan.termValue', { term: termLabel(t, plan.term) })}</dd>
             </div>
           )}
           <div>

@@ -798,6 +798,15 @@ create index membership_requests_of_person on membership_requests(user_id, works
 create unique index membership_requests_one_pending on membership_requests(workspace_id, user_id) where status = 'pending';
 `,
   },
+  {
+    version: '0026_subscription_renewals',
+    sql: `
+-- the renewals of a subscription with a term: each one, when, by whom, from which end to which, paid
+-- or not; and the one waiting — for a producer's review, or for its payment
+alter table subscriptions add column renewals jsonb not null default '[]';
+alter table subscriptions add column pending_renewal jsonb;
+`,
+  },
 ];
 
 export const analyticsMigrations = [

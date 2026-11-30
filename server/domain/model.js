@@ -169,13 +169,30 @@ export function defaultUsagePricing() {
 // the term of a plan: its subscriptions expire that long after they start — at once, on acceptance,
 // once paid —, their keys disabled and kept. Empty: they run until they are closed. The consumer is
 // told the given days before the end. Frozen in the snapshot, and on each subscription when it is
-// asked for: changing it applies to the new ones only. Never projected
+// asked for: changing it applies to the new ones only. Never projected.
+// Renewal: a subscription renewed for another term, the same keys — from the portal, some days before
+// its end (opensDays) and until some days after it (graceDays), a number of times at most (max)
 export const TERM_UNITS = ['day', 'month', 'year'];
 export const DEFAULT_REMINDERS = [7, 1];
 const TERM_MAX_DAYS = 3660;
 
+export function defaultRenewal() {
+  return { enabled: false, opensDays: 30, graceDays: 30, max: null };
+}
+
 export function defaultTerm() {
-  return { length: null, unit: 'month', reminders: [...DEFAULT_REMINDERS] };
+  return { length: null, unit: 'month', reminders: [...DEFAULT_REMINDERS], renewal: defaultRenewal() };
+}
+
+const days = (v, fallback) => {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) ? n : fallback;
+};
+
+export function normalizeRenewal(r = {}) {
+  const d = defaultRenewal();
+  const max = parseInt(r?.max, 10);
+  return { enabled: !!r?.enabled, opensDays: days(r?.opensDays, d.opensDays), graceDays: days(r?.graceDays, d.graceDays), max: Number.isFinite(max) && max > 0 ? max : null };
 }
 
 export function normalizeTerm(t = {}) {
@@ -185,6 +202,7 @@ export function normalizeTerm(t = {}) {
     length: Number.isFinite(n) && n > 0 ? n : null,
     unit: TERM_UNITS.includes(t?.unit) ? t.unit : t?.unit ? String(t.unit) : 'month',
     reminders: [...new Set(reminders.map((d) => parseInt(d, 10)).filter((d) => Number.isFinite(d)))].sort((a, b) => b - a),
+    renewal: normalizeRenewal(t?.renewal),
   };
 }
 
@@ -473,6 +491,9 @@ export function validateDraft(draft) {
       // paid once for its term: there is no subscription at the payment provider to meter
       if (p.pricing.kind === 'paid' && usage.enabled)
         errors.push({ path: `plans[${i}].term`, message: `plan "${p.name}": a plan with a term is paid once for it, its usage cannot be billed` });
+      const r = term.renewal;
+      if (r.enabled && (r.opensDays < 0 || r.opensDays > 365 || r.graceDays < 0 || r.graceDays > 365))
+        errors.push({ path: `plans[${i}].term.renewal`, message: `plan "${p.name}": a renewal opens up to 365 days before the end, and stays possible up to 365 days after it` });
     }
     const tp = p.threatProtection;
     if (tp.enabled) {

@@ -205,14 +205,14 @@ export async function requestSubscription(ctx, workspaceId, input) {
   return created;
 }
 
-async function setStatus(ctx, sub, status, { review, datesPatch = {}, action, summary, payment } = {}) {
+async function setStatus(ctx, sub, status, { review, datesPatch = {}, action, summary, payment, note = null } = {}) {
   const dates = { ...sub.dates, ...datesPatch };
   const rows = await db`update subscriptions set status = ${status}, dates = ${dates}, review = ${review ?? sub.review},
       payment = ${payment ?? sub.payment}, projection = ${{ ...sub.projection, status: 'pending' }}, updated_at = now()
     where id = ${sub.id} returning *`;
   await audit(ctx, { action, workspaceId: sub.workspace_id, entityKind: 'subscription', entityId: sub.id, summary });
   await enqueue('sync_subscription', { subscription_id: sub.id }, { dedupeKey: `sub:${sub.id}` });
-  await notifyConsumer(sub, { kind: action, title: `${sub.request?.plan_name || 'Subscription'}: ${status.replace('_', ' ')}`, body: review?.message || '' });
+  await notifyConsumer(sub, note ? { kind: action, ...note } : { kind: action, title: `${sub.request?.plan_name || 'Subscription'}: ${status.replace('_', ' ')}`, body: review?.message || '' });
   return (await db`select * from subscriptions where id = ${sub.id}`)[0] || rows[0];
 }
 
@@ -340,15 +340,150 @@ export async function reminderSweep() {
     if (!marked.length) continue;
     const days = Math.max(1, Math.ceil((new Date(ending).getTime() - Date.now()) / DAY));
     const plan = sub.request?.plan_name || 'Subscription';
+    const renewal = await renewalState(sub).catch(() => null);
     await notifyConsumer(sub, {
       kind: 'subscription.expiring',
       title: `${plan}: ends on ${ending.slice(0, 10)}`,
-      body: `In ${days} day${days > 1 ? 's' : ''}, its keys stop working.`,
+      body: `In ${days} day${days > 1 ? 's' : ''}, its keys stop working.${renewal?.renewable ? ` It can be renewed from the portal${renewal.can ? '' : ` from ${renewal.opens_at.slice(0, 10)}`}.` : ''}`,
       data: { ending_at: ending, days },
     });
     sent++;
   }
   return sent;
+}
+
+// ---------------------------------------------------------------- renewals
+
+const iso = (ms) => new Date(ms).toISOString();
+
+// a renewal of a subscription, as its plan runs now: the term it would get, the window its plan opens
+// for the consumer — some days before the end, until some days after it —, how many times it was
+// renewed, and whether the consumer may renew it now (else why not)
+export function renewalInfo(sub, plan, at = Date.now()) {
+  const term = termOf(plan);
+  const r = plan?.term?.renewal || {};
+  const count = (sub.renewals || []).length;
+  const ending = sub.dates?.ending_at ? new Date(sub.dates.ending_at).getTime() : null;
+  const out = { renewable: !!(term && r.enabled), term, count, max: r.max ?? null, opens_at: null, closes_at: null, next_end: null, can: false, reason: null, pending: sub.pending_renewal || null };
+  if (!plan) return { ...out, reason: 'its plan is no longer deployed' };
+  if (!term) return { ...out, reason: 'its plan has no term' };
+  if (ending && r.enabled) {
+    out.opens_at = iso(ending - (r.opensDays || 0) * DAY);
+    out.closes_at = iso(ending + (r.graceDays || 0) * DAY);
+  }
+  // early, the new term starts at its end — no day lost; once ended, at the renewal
+  out.next_end = termEnd(sub.status === 'expired' || !ending || ending < at ? iso(at) : iso(ending), term);
+  const no = (reason) => ({ ...out, reason });
+  if (!r.enabled) return no('its plan is not renewable');
+  if (!['active', 'expired'].includes(sub.status)) return no(`a ${sub.status.replace('_', ' ')} subscription is not renewed`);
+  if (plan.status !== 'published') return no(`its plan is ${plan.status}`);
+  if (!ending) return no('it has no end date');
+  if (out.max != null && count >= out.max) return no(`renewed ${count} time${count > 1 ? 's' : ''} already, the most its plan allows`);
+  if (sub.pending_renewal) return no('a renewal is waiting');
+  if (sub.pending_transfer) return no('a move to another plan is waiting');
+  if (at < ending - (r.opensDays || 0) * DAY) return no(`renewal opens on ${out.opens_at.slice(0, 10)}`);
+  if (at > ending + (r.graceDays || 0) * DAY) return no('too late to renew it: subscribe again');
+  return { ...out, can: true };
+}
+
+async function planOf(sub) {
+  const api = (await db`select * from apis where id = ${sub.api_id}`)[0];
+  if (!api) return null;
+  return (await findPlan(api, sub.plan_id).catch(() => ({ plan: null }))).plan;
+}
+
+export async function renewalState(sub, { at = Date.now() } = {}) {
+  return renewalInfo(sub, await planOf(sub), at);
+}
+
+// the consumer renews: at once on a plan with automatic approval; reviewed by a producer on a plan
+// with manual approval; paid first on a paid plan, through a Checkout
+export async function requestRenewal(ctx, sub) {
+  requireUnmanaged(ctx, sub, 'subscription');
+  const plan = await planOf(sub);
+  const info = renewalInfo(sub, plan);
+  if (!info.can) throw badRequest(`this subscription cannot be renewed: ${info.reason}`);
+  const status = plan.validation === 'manual' ? 'requested' : isPaid(plan) ? 'awaiting_payment' : null;
+  if (!status) return applyRenewal(ctx, sub, { via: 'consumer', term: info.term });
+  const pending = { status, by: ctx.user?.email || null, at: now(), term: info.term, plan_name: plan.name, paid: isPaid(plan) };
+  await db`update subscriptions set pending_renewal = ${pending}, updated_at = now() where id = ${sub.id}`;
+  if (status === 'requested') {
+    await audit(ctx, { action: 'subscription.renew.request', workspaceId: sub.workspace_id, entityKind: 'subscription', entityId: sub.id, summary: `renewal of ${sub.id} asked by the consumer` });
+    await notifyProducers(sub, { kind: 'subscription.renew.request', title: `asks to renew ${plan.name}`, body: `Until ${info.next_end.slice(0, 10)} if it is renewed now.` });
+  } else {
+    await audit(ctx, { action: 'subscription.renew.payment', workspaceId: sub.workspace_id, entityKind: 'subscription', entityId: sub.id, summary: `renewal of ${sub.id} waiting for its payment` });
+  }
+  return (await db`select * from subscriptions where id = ${sub.id}`)[0];
+}
+
+// a producer renews at once, outside the window of the plan and without a payment if need be — as a
+// producer moves an end date
+export async function renewSubscription(ctx, sub) {
+  requireUnmanaged(ctx, sub, 'subscription');
+  if (!['active', 'suspended', 'expired'].includes(sub.status)) throw badRequest(`a ${sub.status.replace('_', ' ')} subscription is not renewed`);
+  const info = await renewalState(sub);
+  if (!info.term) throw badRequest(`this subscription cannot be renewed: ${info.reason}`);
+  return applyRenewal(ctx, sub, { via: 'producer', term: info.term });
+}
+
+// a producer answers a renewal the consumer asked for; accepted on a paid plan, it waits for its payment
+export async function answerRenewal(ctx, sub, { accept, message = '' }) {
+  const pending = sub.pending_renewal;
+  if (pending?.status !== 'requested') throw badRequest('no renewal waits for a review');
+  const review = { decision: accept ? 'accepted' : 'declined', by: ctx.user?.email || null, at: now(), message };
+  if (!accept) {
+    await db`update subscriptions set pending_renewal = null, updated_at = now() where id = ${sub.id}`;
+    await audit(ctx, { action: 'subscription.renew.decline', workspaceId: sub.workspace_id, entityKind: 'subscription', entityId: sub.id, summary: `renewal of ${sub.id} declined${message ? `: ${message}` : ''}` });
+    await notifyConsumer(sub, { kind: 'subscription.renew.decline', title: `${pending.plan_name}: renewal declined`, body: message });
+    return (await db`select * from subscriptions where id = ${sub.id}`)[0];
+  }
+  if (pending.paid) {
+    await db`update subscriptions set pending_renewal = ${{ ...pending, status: 'awaiting_payment', review }}, updated_at = now() where id = ${sub.id}`;
+    await audit(ctx, { action: 'subscription.renew.payment', workspaceId: sub.workspace_id, entityKind: 'subscription', entityId: sub.id, summary: `renewal of ${sub.id} accepted, waiting for its payment` });
+    await notifyConsumer(sub, { kind: 'subscription.renew.payment', title: `${pending.plan_name}: renewal accepted, pay to complete it`, body: message });
+    return (await db`select * from subscriptions where id = ${sub.id}`)[0];
+  }
+  return applyRenewal(ctx, sub, { via: 'consumer', term: pending.term, review });
+}
+
+// the consumer drops the renewal it asked for, while it waits for a review or a payment
+export async function dropRenewal(ctx, sub) {
+  const pending = sub.pending_renewal;
+  if (!pending) throw badRequest('no renewal is waiting');
+  if (pending.payment_status === 'processing') throw conflict('its payment is being processed by the bank');
+  await db`update subscriptions set pending_renewal = null, updated_at = now() where id = ${sub.id}`;
+  await audit(ctx, { action: 'subscription.renew.drop', workspaceId: sub.workspace_id, entityKind: 'subscription', entityId: sub.id, summary: `renewal of ${sub.id} dropped by the consumer` });
+  return (await db`select * from subscriptions where id = ${sub.id}`)[0];
+}
+
+// the payment of a renewal is done
+export async function completeRenewal(ctx, sub, payment) {
+  const pending = sub.pending_renewal;
+  if (pending?.status !== 'awaiting_payment') throw badRequest('no renewal waits for a payment');
+  return applyRenewal(ctx, sub, { via: 'consumer', term: pending.term, review: pending.review || null, payment });
+}
+
+// another term, the same keys: from the current end when it is still to come, from now once it has
+// passed — an expired subscription active again
+async function applyRenewal(ctx, sub, { via, term, review = null, payment = null }) {
+  const fresh = (await db`select * from subscriptions where id = ${sub.id}`)[0];
+  const at = now();
+  const ending = fresh.dates?.ending_at || null;
+  const late = fresh.status === 'expired' || !ending || new Date(ending).getTime() < Date.now();
+  const to = termEnd(late ? at : ending, term);
+  const entry = { at, by: ctx.user?.email || null, via, from: ending, to, late, term: { length: term.length, unit: term.unit }, ...(review ? { review } : {}), ...(payment ? { payment } : {}) };
+  const renewals = [...(fresh.renewals || []), entry];
+  const request = { ...fresh.request, term };
+  await db`update subscriptions set renewals = ${renewals}, pending_renewal = null, request = ${request}, updated_at = now() where id = ${fresh.id}`;
+  const datesPatch = { ending_at: to, ending_from: 'term', reminded: remindersFor(to, term.reminders), renewed_at: at };
+  const plan = fresh.request?.plan_name || 'Subscription';
+  const note = { title: `${plan}: renewed until ${to.slice(0, 10)}`, body: late ? 'Its keys work again.' : 'No day lost: the new term starts at the end of the current one.' };
+  const summary = `subscription ${fresh.id} renewed until ${to}${late ? '' : `, from its end on ${ending}`} (${via})`;
+  if (fresh.status === 'expired') return setStatus(ctx, { ...fresh, renewals, request }, 'active', { datesPatch, action: 'subscription.renew', summary, note });
+  await db`update subscriptions set dates = dates || ${datesPatch} where id = ${fresh.id}`;
+  await audit(ctx, { action: 'subscription.renew', workspaceId: fresh.workspace_id, entityKind: 'subscription', entityId: fresh.id, summary });
+  await notifyConsumer(fresh, { kind: 'subscription.renew', ...note });
+  return (await db`select * from subscriptions where id = ${fresh.id}`)[0];
 }
 
 export async function closeSubscription(ctx, sub) {
@@ -413,7 +548,8 @@ export function degradations(from, to) {
 }
 
 async function resolveTransfer(sub, { plan_id, api_id }) {
-  if (!['active', 'suspended'].includes(sub.status)) throw badRequest(`a ${sub.status} subscription cannot be transferred`);
+  // an expired one too: a trial that ended moves to a paid tier, its key kept
+  if (!['active', 'suspended', 'expired'].includes(sub.status)) throw badRequest(`a ${sub.status} subscription cannot be transferred`);
   const fromApi = (await db`select * from apis where id = ${sub.api_id}`)[0];
   const toApi = (await db`select * from apis where id = ${api_id || sub.api_id} and workspace_id = ${sub.workspace_id}`)[0];
   if (!toApi) throw notFound('target api not found');
@@ -424,14 +560,13 @@ async function resolveTransfer(sub, { plan_id, api_id }) {
   if (!plansAreEquivalent(fromPlan, toPlan))
     throw badRequest(`plans are not equivalent: ${fromPlan.auth.kind} -> ${toPlan.auth.kind}. Changing the auth mechanism changes the credential: that is a new subscription, not a transfer`);
   if (toPlan.status !== 'published') throw badRequest(`target plan is ${toPlan.status}`);
-  // paid once for its term: nothing at the payment provider to move, prorate or stop
-  for (const p of [fromPlan, toPlan])
-    if (isPaid(p) && termOf(p)) throw badRequest(`${p.name} is paid once for its term: a subscription does not move to it or from it — subscribe to it instead`);
   // the credential of the application names one subscription per api
   if (sub.shares_credential && toApi.id !== sub.api_id && (await sharesOn(sub.application_id, toApi.id, sub.id)))
     throw conflict(`the application already calls ${toApi.name} ${toApi.version} with its key, through another subscription: close that one first`);
-  // from a free plan to a paid one: the move waits for its payment, through a Checkout, on the plan it leaves
-  const needsPayment = isPaid(toPlan) && !isPaid(fromPlan);
+  // to a paid plan, the move waits for its payment, through a Checkout, on the plan it leaves — unless
+  // the provider already charges a recurring price, which follows: a term is paid once, every time
+  const charged = !!sub.payment?.provider_subscription && sub.payment.status !== 'canceled';
+  const needsPayment = isPaid(toPlan) && (!!termOf(toPlan) || !charged);
   if (needsPayment && (config.payments.provider === 'off' || !(await db`select payments from workspaces where id = ${sub.workspace_id}`)[0]?.payments?.account?.id))
     throw badRequest(`${toPlan.name} is a paid plan, and this portal does not sell its plans yet: its administrators link a Stripe account first`);
   return { fromApi, toApi, fromPlan, toPlan, needsPayment, reasons: degradations(fromPlan, toPlan), reason_codes: degradationCodes(fromPlan, toPlan) };
@@ -448,15 +583,16 @@ async function proceed(ctx, sub, t, consent = null) {
   return (await db`select * from subscriptions where id = ${sub.id}`)[0];
 }
 
-// the payment of a move to a paid plan is done: the move is applied, the provider already charging the new price
-export async function completePaidTransfer(ctx, sub) {
+// the payment of a move to a paid plan is done: the move is applied, the provider already charging
+// the new price — or, for a term paid once, the payment recorded on the subscription
+export async function completePaidTransfer(ctx, sub, { once = null } = {}) {
   const pt = sub.pending_transfer;
   if (pt?.status !== 'awaiting_payment') throw badRequest('no move waits for a payment');
   const t = await resolveTransfer(sub, { plan_id: pt.to.plan_id, api_id: pt.to.api_id });
-  return applyTransfer(ctx, sub, t, { followPayment: false });
+  return applyTransfer(ctx, sub, t, { followPayment: false, once });
 }
 
-async function applyTransfer(ctx, sub, t, { followPayment = true } = {}) {
+async function applyTransfer(ctx, sub, t, { followPayment = true, once = null } = {}) {
   const { fromApi, toApi, fromPlan, toPlan } = t;
   const history = [
     ...(sub.history || []),
@@ -466,13 +602,19 @@ async function applyTransfer(ctx, sub, t, { followPayment = true } = {}) {
   // term gave — not one a producer set
   const term = termOf(toPlan);
   const ending = term ? termEnd(now(), term) : null;
+  // an expired subscription that moves is active again: the end that expired it goes, whoever set it
+  const expired = sub.status === 'expired';
   const dates = term
     ? { ...sub.dates, ending_at: ending, ending_from: 'term', reminded: remindersFor(ending, term.reminders) }
-    : sub.dates?.ending_from === 'term'
+    : sub.dates?.ending_from === 'term' || expired
       ? { ...sub.dates, ending_at: null, ending_from: null, reminded: null }
       : sub.dates;
-  await db`update subscriptions set api_id = ${toApi.id}, plan_id = ${toPlan.id}, history = ${history}, pending_transfer = null,
-      request = ${{ ...sub.request, plan_name: toPlan.name, term }}, dates = ${dates}, projection = ${{ ...sub.projection, status: 'pending' }}, updated_at = now() where id = ${sub.id}`;
+  if (expired) dates.resumed_at = now();
+  // a term paid once replaces what the provider charged: that recurring price stops below
+  const previous = sub.payment?.provider_subscription && sub.payment.status !== 'canceled' ? { provider_subscription: sub.payment.provider_subscription, account: sub.payment.account } : null;
+  const payment = once ? { ...(sub.payment || {}), ...once, provider_subscription: null } : sub.payment;
+  await db`update subscriptions set api_id = ${toApi.id}, plan_id = ${toPlan.id}, history = ${history}, pending_transfer = null, status = ${expired ? 'active' : sub.status},
+      request = ${{ ...sub.request, plan_name: toPlan.name, term }}, dates = ${dates}, payment = ${payment}, projection = ${{ ...sub.projection, status: 'pending' }}, updated_at = now() where id = ${sub.id}`;
   await audit(ctx, {
     action: 'subscription.transfer',
     workspaceId: sub.workspace_id,
@@ -481,10 +623,12 @@ async function applyTransfer(ctx, sub, t, { followPayment = true } = {}) {
     summary: `subscription ${sub.id} transferred from ${fromApi.name} ${fromApi.version}/${fromPlan.name} to ${toApi.name} ${toApi.version}/${toPlan.name}`,
   });
   await enqueue('sync_subscription', { subscription_id: sub.id }, { dedupeKey: `sub:${sub.id}` });
-  // the provider follows: the price of a paid plan changes, prorated; a free plan ends the payment
-  if (followPayment && sub.payment?.provider_subscription && sub.payment.status !== 'canceled') {
-    if (isPaid(toPlan)) await enqueue('payment_change_price', { subscription_id: sub.id, price_ref: toPlan.pricing.priceRef }, { dedupeKey: `payment:${sub.id}` });
-    else await enqueue('payment_cancel', { subscription_id: sub.id }, { dedupeKey: `payment:${sub.id}` });
+  // the provider follows: the price of a paid plan changes, prorated; a free plan, or a term paid
+  // once, ends the recurring payment
+  if (previous) {
+    if (isPaid(toPlan) && !term) {
+      if (followPayment) await enqueue('payment_change_price', { subscription_id: sub.id, price_ref: toPlan.pricing.priceRef }, { dedupeKey: `payment:${sub.id}` });
+    } else await enqueue('payment_cancel', { subscription_id: sub.id, ...previous }, { dedupeKey: `payment:${sub.id}` });
   }
   await notifyConsumer(sub, { kind: 'subscription.transfer', title: `moved to ${toPlan.name}`, body: `Your key does not change. ${t.reasons.length ? `Accepted changes: ${t.reasons.join(', ')}.` : ''}` });
   return (await db`select * from subscriptions where id = ${sub.id}`)[0];

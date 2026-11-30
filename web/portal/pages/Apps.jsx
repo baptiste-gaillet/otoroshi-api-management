@@ -5,7 +5,7 @@ import { fmtDate, fmtNumber } from '../../shared/lib.js';
 import { ListToolbar, Pager, useLocalPaging, usePaging } from '../../shared/lists.jsx';
 import { api } from '../context.jsx';
 import { useI18n } from '../i18n.jsx';
-import { PageHeader, RequireUser, SmallPager, SmallSearch, SubStatus, authLabel, snippets } from '../common.jsx';
+import { PageHeader, RequireUser, SmallPager, SmallSearch, SubStatus, authLabel, snippets, termLabel } from '../common.jsx';
 import { CertificateList } from '../../shared/certificates.jsx';
 
 const TOKEN_KINDS = ['jwt', 'mtls', 'oauth2-remote'];
@@ -551,6 +551,82 @@ function PendingTransfer({ sub, onChange }) {
   );
 }
 
+// another term, the same keys: renewed at once, reviewed by the producer, or paid first — as its plan says
+function Renewal({ sub, onChange }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const r = sub.renewal;
+  const pr = sub.pending_renewal;
+  const checkout = async () => {
+    window.location.href = (await api.post(`/subscriptions/${sub.id}/checkout`)).url;
+  };
+  const run = async (fn) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast(errorMessage(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const renew = () =>
+    run(async () => {
+      if (!(await confirm({ title: t('renew.title'), message: t('renew.confirm', { term: termLabel(t, r.term), date: fmtDate(r.next_end) }), confirmLabel: t('renew.action') }))) return;
+      const out = await api.post(`/subscriptions/${sub.id}/renew`);
+      if (out.pending_renewal?.status === 'awaiting_payment') return checkout();
+      toast(out.pending_renewal ? t('renew.asked') : t('renew.done', { date: fmtDate(out.dates?.ending_at) }));
+      onChange();
+    });
+  const drop = () =>
+    run(async () => {
+      await api.post(`/subscriptions/${sub.id}/renewal/drop`);
+      toast(t('renew.dropped'));
+      onChange();
+    });
+  if (pr?.status === 'requested')
+    return (
+      <Callout kind="info" title={t('renew.requested.title')}>
+        <div>{t('renew.requested.body')}</div>
+        <div className="row mt-8">
+          <button className="btn sm" onClick={drop} disabled={busy}>
+            {t('renew.drop')}
+          </button>
+        </div>
+      </Callout>
+    );
+  if (pr?.status === 'awaiting_payment')
+    return (
+      <Callout kind={pr.payment_status === 'failed' ? 'warning' : 'info'} title={t('renew.payment.title', { term: termLabel(t, pr.term) })}>
+        <div>{pr.payment_status === 'processing' ? t('renew.payment.processing') : pr.payment_status === 'failed' ? t('renew.payment.failed') : t('renew.payment.body')}</div>
+        {pr.payment_status !== 'processing' && (
+          <div className="row mt-8">
+            <button className="btn primary sm" onClick={() => run(checkout)} disabled={busy}>
+              {t('sub.pay')}
+            </button>
+            <button className="btn sm" onClick={drop} disabled={busy}>
+              {t('renew.drop')}
+            </button>
+          </div>
+        )}
+      </Callout>
+    );
+  if (!r?.renewable || !['active', 'expired'].includes(sub.status)) return null;
+  if (r.can)
+    return (
+      <div className="row gap-6 wrap">
+        <span className="muted small grow">{t('renew.open', { date: fmtDate(r.next_end) })}</span>
+        <button className="btn primary sm" onClick={renew} disabled={busy}>
+          <Icon name="refresh" /> {t('renew.action')}
+        </button>
+      </div>
+    );
+  if (r.opens_at && new Date(r.opens_at) > new Date()) return <div className="muted small">{t('renew.opens', { date: fmtDate(r.opens_at) })}</div>;
+  return null;
+}
+
 function SubscriptionCard({ sub, app, onChange }) {
   const { t } = useI18n();
   const toast = useToast();
@@ -622,7 +698,11 @@ function SubscriptionCard({ sub, app, onChange }) {
           </Callout>
         )}
         {sub.status === 'pending' && <div className="muted small">{t('subs.noCreds.pending')}</div>}
-        {sub.status === 'expired' && <Callout kind="warning">{t('subs.expired', { date: fmtDate(sub.dates?.ending_at) })}</Callout>}
+        {sub.status === 'expired' && (
+          <Callout kind="warning">
+            {sub.renewal?.can ? t('subs.expired.renew', { date: fmtDate(sub.dates?.ending_at), until: fmtDate(sub.renewal.closes_at) }) : t('subs.expired', { date: fmtDate(sub.dates?.ending_at) })}
+          </Callout>
+        )}
         {sub.dates?.ending_at && ['active', 'suspended'].includes(sub.status) && <div className="muted small">{t('subs.ending', { date: fmtDate(sub.dates.ending_at) })}</div>}
         {sub.status === 'pending_payment' && sub.payment?.status === 'processing' && <div className="muted small">{t('subs.payment.processing')}</div>}
         {sub.status === 'pending_payment' && sub.payment?.status !== 'processing' && (
@@ -687,6 +767,7 @@ function SubscriptionCard({ sub, app, onChange }) {
             </button>
           </div>
         )}
+        <Renewal sub={sub} onChange={onChange} />
         <PendingTransfer sub={sub} onChange={onChange} />
         {(closable || used) && (
           <div className="row">
@@ -700,7 +781,7 @@ function SubscriptionCard({ sub, app, onChange }) {
                 <Icon name="inbox" /> {t('messages.askSub')}
               </Link>
             )}
-            {['active', 'suspended'].includes(sub.status) && !sub.pending_transfer && (
+            {['active', 'suspended', 'expired'].includes(sub.status) && !sub.pending_transfer && (
               <button className="btn sm" onClick={() => setChanging(true)}>
                 <Icon name="swap" /> {t('transfer.change')}
               </button>

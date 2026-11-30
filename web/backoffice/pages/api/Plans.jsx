@@ -23,7 +23,8 @@ export function termText(t) {
   if (t.unit === 'year') return one ? tr('{0} year', [1]) : tr('{0} years', [t.length]);
   return one ? tr('{0} month', [1]) : tr('{0} months', [t.length]);
 }
-const TERM_DEFAULTS = { length: null, unit: 'month', reminders: [7, 1] };
+const RENEWAL_DEFAULTS = { enabled: false, opensDays: 30, graceDays: 30, max: null };
+const TERM_DEFAULTS = { length: null, unit: 'month', reminders: [7, 1], renewal: RENEWAL_DEFAULTS };
 
 const AUTH_DEFAULTS = {
   apikey: { readOnly: false, rotation: { enabled: false, everyHours: 744, graceHours: 168 }, validityDays: null },
@@ -103,6 +104,7 @@ function PlanSummary({ p, draft }) {
             : ` · ${p.pricing.amount} ${p.pricing.currency}/${tr(p.pricing.interval)}${p.pricing.usage?.enabled ? tr(' + usage') : ''}`
           : tr(' · free')}
         {p.term?.length && p.pricing.kind !== 'paid' ? ` · ${tr('ends after {0}', [termText(p.term)])}` : ''}
+        {p.term?.length && p.term.renewal?.enabled ? ` · ${tr('renewable')}` : ''}
       </div>
     </div>
   );
@@ -234,6 +236,8 @@ function UsagePricing({ usage, currency, onChange }) {
 // a fixed term for the subscriptions of a plan, and the days before its end the consumer is told
 function PlanTerm({ term, paid, onChange }) {
   const t = { ...TERM_DEFAULTS, ...(term || {}) };
+  const r = { ...RENEWAL_DEFAULTS, ...(t.renewal || {}) };
+  const setRenewal = (patch) => onChange({ renewal: { ...r, ...patch } });
   const [days, setDays] = useState((t.reminders || []).join(', '));
   const on = t.length > 0;
   return (
@@ -269,6 +273,26 @@ function PlanTerm({ term, paid, onChange }) {
             />
           </Field>
           {paid && <div className="small muted">{tr('Paid: the price of the plan is paid once for the whole term (see Pricing).')}</div>}
+          <Switch checked={!!r.enabled} onChange={(v) => setRenewal({ enabled: v })} label={tr('Renewable from the portal')} />
+          {r.enabled && (
+            <div className="col gap-6">
+              <div className="row wrap">
+                <Field label={tr('Opens (days before the end)')}>
+                  <NumberInput value={r.opensDays} onChange={(v) => setRenewal({ opensDays: v })} />
+                </Field>
+                <Field label={tr('Possible (days after the end)')}>
+                  <NumberInput value={r.graceDays} onChange={(v) => setRenewal({ graceDays: v })} />
+                </Field>
+                <Field label={tr('Renewals at most')}>
+                  <NumberInput value={r.max} onChange={(v) => setRenewal({ max: v || null })} placeholder={tr('no limit')} />
+                </Field>
+              </div>
+              <div className="small muted">
+                {tr('Another term, the same keys: renewed early, it starts at the end of the current one; once ended, at the renewal.')}
+                {paid ? ` ${tr('Paid first, through a Checkout.')}` : ''}
+              </div>
+            </div>
+          )}
         </>
       )}
     </Setting>

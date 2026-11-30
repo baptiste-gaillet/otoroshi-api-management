@@ -202,6 +202,7 @@ export function SubscriptionDrawer({ id, onClose, onChanged }) {
   const [meta, setMeta] = useState(null);
   const credsPage = useLocalPaging(state.data?.credentials, { local: true, size: 10, text: (c) => `${c.kind} ${c.status} ${c.client_id} ${c.id}` });
   const historyPage = useLocalPaging(state.data?.history, { local: true, size: 10, text: (h) => `${fmtDate(h.at)} ${h.from.plan_name} ${h.to.plan_name} ${h.by}` });
+  const renewalsPage = useLocalPaging(state.data?.renewals ? [...state.data.renewals].reverse() : [], { local: true, size: 10, text: (r) => `${fmtDate(r.at)} ${fmtDate(r.to)} ${r.by || ''} ${r.via}` });
 
   const act = async (action, body = {}, label) => {
     setBusy(true);
@@ -448,6 +449,52 @@ export function SubscriptionDrawer({ id, onClose, onChanged }) {
               </Callout>
             )}
 
+            {s.pending_renewal && (
+              <Callout
+                kind={s.pending_renewal.status === 'requested' ? 'info' : 'warning'}
+                title={tr('Renewal — {0}', [
+                  s.pending_renewal.status === 'requested'
+                    ? tr('asked by the consumer')
+                    : s.pending_renewal.payment_status === 'processing'
+                      ? tr('its payment being processed by the bank')
+                      : s.pending_renewal.payment_status === 'failed'
+                        ? tr('its payment refused, to pay again')
+                        : tr("waiting for the consumer's payment"),
+                ])}
+              >
+                <div>{tr('Asked by {0} on {1}, for {2}.', [s.pending_renewal.by || '—', fmtDate(s.pending_renewal.at), termText(s.pending_renewal.term)])}</div>
+                {s.pending_renewal.status === 'requested' && s.can_manage && (
+                  <div className="col gap-6 mt-8">
+                    <TextArea value={message} onChange={setMessage} rows={2} placeholder={tr('A message to the consumer (optional)')} />
+                    <div className="row">
+                      <button className="btn sm primary" disabled={busy} onClick={() => act('renewal/decision', { accept: true, message }, s.pending_renewal.paid ? tr('Renewal accepted: it waits for its payment') : tr('Subscription renewed'))}>
+                        {tr('Accept the renewal')}
+                      </button>
+                      <button className="btn sm" disabled={busy} onClick={() => act('renewal/decision', { accept: false, message }, tr('Renewal declined'))}>
+                        {tr('Decline')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </Callout>
+            )}
+
+            {s.renewals?.length > 0 && (
+              <div className="col gap-6">
+                <div className="label">{tr('Renewals')}</div>
+                <ListToolbar paging={renewalsPage} placeholder={tr('search dates, people')} />
+                {!renewalsPage.items.length && <p className="faint small">{tr('No renewal matches.')}</p>}
+                {renewalsPage.items.map((r, i) => (
+                  <div key={`${r.at}-${i}`} className="small muted">
+                    {tr('{0} — until {1}, by {2}', [fmtDate(r.at), fmtDate(r.to), r.by || (r.via === 'consumer' ? tr('the consumer') : tr('a producer'))])}
+                    {r.late ? ` · ${tr('after its end')}` : ''}
+                    {r.payment ? ` · ${tr('paid')}` : ''}
+                  </div>
+                ))}
+                <Pager paging={renewalsPage} total={renewalsPage.total} />
+              </div>
+            )}
+
             {s.history?.length > 0 && (
               <div className="col gap-6">
                 <div className="label">{tr('Transfers')}</div>
@@ -469,6 +516,7 @@ export function SubscriptionDrawer({ id, onClose, onChanged }) {
             )}
 
             <EndDate s={s} busy={busy} act={act} />
+            <Renewal s={s} busy={busy} act={act} confirm={confirm} />
 
             <hr />
             <fieldset disabled={!s.can_manage} className="ro-fieldset row wrap">
@@ -482,7 +530,7 @@ export function SubscriptionDrawer({ id, onClose, onChanged }) {
                   <Icon name="play" /> {tr('Resume')}
                 </button>
               )}
-              {['active', 'suspended'].includes(s.status) && !s.managed_by && (
+              {['active', 'suspended', 'expired'].includes(s.status) && !s.managed_by && (
                 <button className="btn" disabled={busy} onClick={() => setTransfer(true)}>
                   <Icon name="swap" /> {tr('Transfer to another plan')}
                 </button>
@@ -517,6 +565,41 @@ export function SubscriptionDrawer({ id, onClose, onChanged }) {
         )}
       </Loader>
     </Drawer>
+  );
+}
+
+// another term for a subscription with one: what its plan opens to the consumer, and a producer's
+// renewal, at once, whatever the window
+function Renewal({ s, busy, act, confirm }) {
+  const r = s.renewal;
+  if (!r?.term || !['active', 'suspended', 'expired'].includes(s.status)) return null;
+  const editable = s.can_manage && !s.managed_by;
+  return (
+    <div className="col gap-6">
+      <div className="label">{tr('Renewal')}</div>
+      <p className="hint">
+        {r.renewable
+          ? r.opens_at
+            ? tr('The consumer may renew it from the portal from {0} to {1}{2}.', [fmtDate(r.opens_at), fmtDate(r.closes_at), r.max != null ? tr(', {0} of {1} renewals used', [r.count, r.max]) : ''])
+            : tr('Its plan is renewable from the portal.')
+          : tr('Its plan is not renewable from the portal: a producer may still renew it.')}
+        {!r.can && r.renewable && r.reason ? ` ${tr('Now: {0}.', [r.reason])}` : ''}
+      </p>
+      {editable && (
+        <div>
+          <button
+            className="btn sm"
+            disabled={busy || !!s.pending_transfer}
+            onClick={async () => {
+              if (await confirm({ title: tr('Renew this subscription?'), message: tr('Another term of {0}, the same keys: it ends on {1}. No payment is asked.', [termText(r.term), fmtDate(r.next_end)]), confirmLabel: tr('Renew') }))
+                act('renew', {}, tr('Subscription renewed'));
+            }}
+          >
+            <Icon name="refresh" /> {tr('Renew for {0}', [termText(r.term)])}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

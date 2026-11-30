@@ -195,7 +195,8 @@ describe('the term of a plan', () => {
 
   test('normalized and checked: its unit, ten years at most, five reminders between 1 and 365 days; paid once, its usage is not billed', () => {
     const plan = normalizeDraft(draft([termed({ length: '15', unit: 'day', reminders: ['1', 7, 7] })])).plans[0];
-    expect(plan.term).toEqual({ length: 15, unit: 'day', reminders: [7, 1] });
+    expect(plan.term).toEqual({ length: 15, unit: 'day', reminders: [7, 1], renewal: { enabled: false, opensDays: 30, graceDays: 30, max: null } });
+    expect(normalizeDraft(draft([termed({ length: 1, unit: 'year', renewal: { enabled: true, opensDays: '60', graceDays: 0, max: '3' } })])).plans[0].term.renewal).toEqual({ enabled: true, opensDays: 60, graceDays: 0, max: 3 });
     expect(normalizeDraft(draft([termed({ length: 0 })])).plans[0].term.length).toBeNull();
     expect(validateDraft(draft([termed({ length: 15, unit: 'day' })])).ok).toBe(true);
     const errors = (p) => validateDraft(draft([p])).errors.map((e) => e.path);
@@ -203,6 +204,8 @@ describe('the term of a plan', () => {
     expect(errors(termed({ length: 11, unit: 'year' }))).toEqual(['plans[0].term.length']);
     expect(errors(termed({ length: 1, unit: 'year', reminders: [400] }))).toEqual(['plans[0].term.reminders']);
     expect(errors(termed({ length: 1, unit: 'year', reminders: [30, 14, 7, 3, 2, 1] }))).toEqual(['plans[0].term.reminders']);
+    expect(errors(termed({ length: 1, unit: 'year', renewal: { enabled: true, opensDays: 400 } }))).toEqual(['plans[0].term.renewal']);
+    expect(errors(termed({ length: 1, unit: 'year', renewal: { enabled: true, graceDays: -1 } }))).toEqual(['plans[0].term.renewal']);
     const metered = { kind: 'paid', amount: 10, currency: 'EUR', usage: { enabled: true, priceRef: 'price_m', meterEventName: 'api_calls' } };
     expect(errors(termed({ length: 1, unit: 'year' }, { pricing: metered }))).toEqual(['plans[0].term']);
   });

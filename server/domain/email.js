@@ -32,6 +32,8 @@ export const EMAIL_KINDS = {
     'subscription.close',
     'subscription.expire',
     'subscription.renew',
+    'subscription.renew.payment',
+    'subscription.renew.decline',
     'subscription.ending',
     'subscription.expiring',
     'subscription.payment',
@@ -49,7 +51,7 @@ export const EMAIL_KINDS = {
     'membership.accept',
     'membership.reject',
   ],
-  console: ['subscription.request', 'subscription.transfer.request', 'subscription.transfer.decline', 'pin.behind', 'webhook.failing', 'webhook.disabled', 'message.received', 'membership.request'],
+  console: ['subscription.request', 'subscription.renew.request', 'subscription.transfer.request', 'subscription.transfer.decline', 'pin.behind', 'webhook.failing', 'webhook.disabled', 'message.received', 'membership.request'],
 };
 
 const env = process.env;

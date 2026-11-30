@@ -107,9 +107,9 @@ describe('a plan with a term', () => {
   test('the portal shows it, with its price paid once', async () => {
     const plans = (await (await fetch(`${ROOT}/${WS}/front/api/apis/${state.apiId}`)).json()).plans;
     const by = Object.fromEntries(plans.map((p) => [p.id, p]));
-    expect(by[P.trial].term).toEqual({ length: 15, unit: 'day' });
+    expect(by[P.trial].term).toEqual({ length: 15, unit: 'day', renewable: false });
     expect(by[P.unlimited].term).toBeNull();
-    expect(by[P.annual]).toMatchObject({ term: { length: 1, unit: 'year' }, pricing: { amount: 120, currency: 'EUR' } });
+    expect(by[P.annual]).toMatchObject({ term: { length: 1, unit: 'year', renewable: false }, pricing: { amount: 120, currency: 'EUR' } });
   });
 
   test('a subscription that is active at once ends 15 days later, the term of its plan kept on it', async () => {
@@ -214,11 +214,10 @@ describe('moving between plans', () => {
     expect(moved.dates).toMatchObject({ ending_at: at, ending_from: 'producer' });
   });
 
-  test('a plan paid once for its term takes no move, in or out', async () => {
-    const s = await subscribe(P.unlimited, await app('No move'));
-    const r = await call('POST', `/subscriptions/${s.id}/transfer`, { plan_id: P.annual });
-    expect(r.status).toBe(400);
-    expect(r.body.error).toContain('is paid once for its term');
+  test('a move to a plan paid once for its term changes the contract: agreed, then paid', async () => {
+    const s = await subscribe(P.unlimited, await app('Paid move'));
+    const r = await ok('POST', `/subscriptions/${s.id}/transfer`, { plan_id: P.annual });
+    expect(r.pending_transfer).toMatchObject({ status: 'awaiting_consent', reason_codes: ['price', 'term'] });
   });
 });
 

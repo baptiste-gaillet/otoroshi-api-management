@@ -97,6 +97,8 @@ ${SETUP_HELP}
   subscriptions accept|reject|suspend|resume|close <ws> <id> [--message m]
   subscriptions resync <ws> <id>       project the subscription on the gateway again
   subscriptions ending <ws> <id> <date|none>   the end date of a subscription (past: it expires; none: renewed)
+  subscriptions renew <ws> <id>        another term for a subscription with one, the same keys (from its end, or from now once ended)
+  subscriptions renewal <ws> <id> accept|decline [--message m]   the review of a renewal a consumer asked for
   subscriptions usage <ws> <id>        the usage billed: the batches of calls sent to the meter of the payment provider
   subscriptions transfer <ws> <id> --plan <plan> [--api <api>]
   applications list <ws>
@@ -642,6 +644,19 @@ async function main() {
         const at = need(a3, '<date|none>');
         const r = await call('POST', `${ws(a1)}/subscriptions/${need(a2, '<id>')}/ending`, { at: at === 'none' ? null : at });
         return console.log(`subscription ${r.id}: ${r.status}${r.dates?.ending_at ? `, ends on ${r.dates.ending_at}` : ', no end date'}`);
+      }
+      if (sub === 'renew') {
+        const r = await call('POST', `${ws(a1)}/subscriptions/${need(a2, '<id>')}/renew`, {});
+        if (OUTPUT !== 'table') return print(r);
+        return console.log(`subscription ${r.id}: ${r.status}, renewed until ${r.dates?.ending_at} (${(r.renewals || []).length} renewal${(r.renewals || []).length > 1 ? 's' : ''})`);
+      }
+      if (sub === 'renewal') {
+        const decision = need(a3, 'accept|decline');
+        if (!['accept', 'decline'].includes(decision)) throw new Error('subscriptions renewal <ws> <id> accept|decline');
+        const r = await call('POST', `${ws(a1)}/subscriptions/${need(a2, '<id>')}/renewal/decision`, { accept: decision === 'accept', message: flags.message || '' });
+        if (OUTPUT !== 'table') return print(r);
+        if (r.pending_renewal) return console.log(`subscription ${r.id}: the renewal waits for its payment`);
+        return console.log(`subscription ${r.id}: ${decision === 'accept' ? `renewed until ${r.dates?.ending_at}` : 'renewal declined'}`);
       }
       if (sub === 'transfer') {
         const r = await call('POST', `${ws(a1)}/subscriptions/${need(a2, '<id>')}/transfer`, { plan_id: need(flags.plan, '--plan'), api_id: flags.api });

@@ -1287,6 +1287,8 @@ r.get('/workspaces/:ws/subscriptions/:sub', async ({ ctx, params }) => {
     can_manage: api ? await apis.canManageApi(c, api) : false,
     can_see_credentials: canSee,
     drift,
+    // another term: the window its plan opens to the consumer, its count, the end it would get now
+    renewal: await subscriptions.renewalState(sub),
   };
 });
 
@@ -1314,6 +1316,9 @@ r.post('/workspaces/:ws/subscriptions/:sub/resume', subAction((c, s) => subscrip
 r.post('/workspaces/:ws/subscriptions/:sub/close', subAction((c, s) => subscriptions.closeSubscription(c, s)));
 r.post('/workspaces/:ws/subscriptions/:sub/transfer', subAction((c, s, b) => subscriptions.transferSubscription(c, s, b, { initiator: 'producer' })));
 r.post('/workspaces/:ws/subscriptions/:sub/transfer/decision', subAction((c, s, b) => subscriptions.answerTransfer(c, s, b, { side: 'producer' })));
+// another term for a subscription with one, at once; the review of a renewal the consumer asked for
+r.post('/workspaces/:ws/subscriptions/:sub/renew', subAction((c, s) => subscriptions.renewSubscription(c, s)));
+r.post('/workspaces/:ws/subscriptions/:sub/renewal/decision', subAction((c, s, b) => subscriptions.answerRenewal(c, s, { accept: !!b.accept, message: b.message || '' })));
 r.post('/workspaces/:ws/subscriptions/:sub/resync', subAction((c, s) => subscriptions.resync(c, s)));
 r.put('/workspaces/:ws/subscriptions/:sub/metadata', subAction((c, s, b) => subscriptions.setSubscriptionMetadata(c, s, b)));
 r.post('/workspaces/:ws/subscriptions/:sub/credentials/:cred/rotate', async ({ ctx, params }) => {

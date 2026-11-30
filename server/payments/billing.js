@@ -15,6 +15,7 @@
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { config } from '../config.js';
+import { termOf } from '../domain/model.js';
 import { db } from '../db/index.js';
 import { audit } from '../domain/audit.js';
 import { badRequest, conflict, forbidden, notFound } from '../http/router.js';
@@ -135,11 +136,13 @@ async function customerOf(p, ws, account, team, email) {
 export async function checkout(ctx, ws, sub, { email } = {}) {
   const p = paymentProvider();
   if (!p) throw forbidden(availability().reason);
-  // a new paid subscription, or the move of a free one to a paid plan
+  // a new paid subscription, the move of a subscription to a paid plan, or the renewal of a paid term
   const moving = sub.pending_transfer?.status === 'awaiting_payment';
-  if (sub.status !== 'pending_payment' && !moving) throw badRequest('this subscription is not waiting for a payment');
+  const renewing = !moving && sub.pending_renewal?.status === 'awaiting_payment';
+  if (sub.status !== 'pending_payment' && !moving && !renewing) throw badRequest('this subscription is not waiting for a payment');
   // a bank debit takes days: a second payment would be a second charge
-  if (!moving && sub.payment?.status === 'processing') throw conflict('a payment of this subscription is being processed by the bank: it starts once it is confirmed');
+  const processing = moving ? sub.pending_transfer.payment_status : renewing ? sub.pending_renewal.payment_status : sub.payment?.status;
+  if (processing === 'processing') throw conflict('a payment of this subscription is being processed by the bank: it starts once it is confirmed');
   const account = accountOf(ws);
   if (!account) throw forbidden('this portal does not sell its plans yet: its administrators link a Stripe account first');
   const api = (await db`select * from apis where id = ${moving ? sub.pending_transfer.to.api_id : sub.api_id}`)[0];
@@ -150,9 +153,9 @@ export async function checkout(ctx, ws, sub, { email } = {}) {
   const customer = await customerOf(p, ws, account, team, email || ctx.user?.email);
   const attempt = (sub.payment?.checkouts || 0) + 1;
   const back = `${portalUrl(ws.slug).replace(/\/$/, '')}/apps/${app.id}`;
-  const metadata = { apim_subscription_id: sub.id, apim_workspace: ws.slug, apim_api: api.id, apim_plan: plan.id, ...(moving ? { apim_transfer: 'true' } : {}) };
-  // a term is paid once, at the price of the plan it was asked on
-  const once = !moving && !!sub.request?.term;
+  const metadata = { apim_subscription_id: sub.id, apim_workspace: ws.slug, apim_api: api.id, apim_plan: plan.id, ...(moving ? { apim_transfer: 'true' } : {}), ...(renewing ? { apim_renewal: 'true' } : {}) };
+  // a term is paid once, at the price of the plan: the one it was asked on, moves to, or renews
+  const once = moving ? !!termOf(plan) : renewing || !!sub.request?.term;
   const product = `${api.name} ${api.version} · ${plan.name}`;
   const session = await p.checkout(account, {
     mode: once ? 'payment' : 'subscription',
@@ -164,8 +167,13 @@ export async function checkout(ctx, ws, sub, { email } = {}) {
     cancelUrl: `${back}?checkout=canceled`,
     idempotencyKey: `apim-checkout-${sub.id}-${attempt}`,
   });
-  // a subscription that moves keeps working on its plan: its payment is not awaited, the move is
-  await db`update subscriptions set payment = ${{ ...(sub.payment || {}), provider: p.name, account, customer, checkout_session: session.id, checkouts: attempt, grace_days: Number(plan.pricing.graceDays ?? 7), ...(moving ? {} : { status: 'awaiting_payment', mode: once ? 'payment' : 'subscription' }) }}, updated_at = now() where id = ${sub.id}`;
+  // a subscription that moves, or renews, keeps working on its plan: its payment is not awaited, the move
+  // or the renewal is — which keeps its Checkout, to be read again when an event is lost
+  const waiting = { checkout_session: session.id, mode: once ? 'payment' : 'subscription' };
+  if (renewing) await db`update subscriptions set pending_renewal = ${{ ...sub.pending_renewal, ...waiting, payment_status: null }} where id = ${sub.id}`;
+  if (moving) await db`update subscriptions set pending_transfer = ${{ ...sub.pending_transfer, ...waiting, payment_status: null }} where id = ${sub.id}`;
+  const following = moving || renewing ? {} : { status: 'awaiting_payment', mode: waiting.mode };
+  await db`update subscriptions set payment = ${{ ...(sub.payment || {}), provider: p.name, account, customer, checkout_session: moving || renewing ? sub.payment?.checkout_session || null : session.id, checkouts: attempt, grace_days: Number(plan.pricing.graceDays ?? 7), ...following }}, updated_at = now() where id = ${sub.id}`;
   await audit(ctx, { action: 'subscription.checkout', workspaceId: ws.id, entityKind: 'subscription', entityId: sub.id, summary: `checkout of ${plan.name} opened for ${app.name}` });
   return { url: session.url };
 }
@@ -256,6 +264,41 @@ async function settleOnce(ws, sub, c) {
   return `payment ${status}`;
 }
 
+const paidOnce = (c) => ({ mode: 'payment', status: 'paid', checkout_session: c.id, payment_intent: c.paymentIntent || null, amount_total: c.amountTotal ?? null, currency: c.currency || null, paid_at: new Date().toISOString() });
+const settled = (c) => ['paid', 'no_payment_required'].includes(c.paymentStatus);
+
+// the renewal of a term paid once: renewed once the money is there
+async function settleRenewal(ws, sub, c) {
+  const pending = sub.pending_renewal;
+  if (pending?.status !== 'awaiting_payment') return 'no renewal waits for this payment';
+  const ctx = system(ws, sub);
+  if (settled(c)) {
+    await subscriptions.completeRenewal(ctx, sub, paidOnce(c));
+    return 'subscription renewed';
+  }
+  const status = c.paymentStatus === 'failed' ? 'failed' : 'processing';
+  if (pending.payment_status === status) return 'unchanged';
+  await db`update subscriptions set pending_renewal = ${{ ...pending, payment_status: status, checkout_session: c.id }} where id = ${sub.id}`;
+  await audit(ctx, { action: `subscription.renew.payment.${status}`, workspaceId: sub.workspace_id, entityKind: 'subscription', entityId: sub.id, summary: `the payment of the renewal of ${sub.id} is ${status === 'failed' ? 'refused' : 'being processed'}` });
+  return `payment ${status}`;
+}
+
+// a move to a plan with a term, paid once: moved once the money is there
+async function settleMove(ws, sub, c, planId) {
+  const pending = sub.pending_transfer;
+  if (pending?.status !== 'awaiting_payment' || pending.to.plan_id !== planId) return 'no move waits for this payment';
+  const ctx = system(ws, sub);
+  if (settled(c)) {
+    await subscriptions.completePaidTransfer(ctx, sub, { once: { ...paidOnce(c), customer: c.customer || sub.payment?.customer || null } });
+    return 'subscription moved';
+  }
+  const status = c.paymentStatus === 'failed' ? 'failed' : 'processing';
+  if (pending.payment_status === status) return 'unchanged';
+  await db`update subscriptions set pending_transfer = ${{ ...pending, payment_status: status, checkout_session: c.id }} where id = ${sub.id}`;
+  await audit(ctx, { action: `subscription.transfer.payment.${status}`, workspaceId: sub.workspace_id, entityKind: 'subscription', entityId: sub.id, summary: `the payment of the move of ${sub.id} is ${status === 'failed' ? 'refused' : 'being processed'}` });
+  return `payment ${status}`;
+}
+
 const workspaceOf = async (event, metadata) => {
   if (metadata?.apim_workspace) return (await db`select * from workspaces where slug = ${metadata.apim_workspace} and payments->'account'->>'id' = ${event.account || ''}`)[0] || null;
   return (await db`select * from workspaces where payments->'account'->>'id' = ${event.account || ''} limit 1`)[0] || null;
@@ -277,7 +320,10 @@ export async function handleEvent(event) {
         const sub = (await db`select * from subscriptions where id = ${m.apim_subscription_id} and workspace_id = ${ws.id}`)[0];
         if (!sub) return 'no such subscription';
         const read = checkoutSessionOf(o);
-        return settleOnce(ws, sub, event.type === 'checkout.session.async_payment_failed' ? { ...read, paymentStatus: 'failed' } : read);
+        const c = event.type === 'checkout.session.async_payment_failed' ? { ...read, paymentStatus: 'failed' } : read;
+        if (m.apim_renewal) return settleRenewal(ws, sub, c);
+        if (m.apim_transfer) return settleMove(ws, sub, c, m.apim_plan);
+        return settleOnce(ws, sub, c);
       }
       if (event.type !== 'checkout.session.completed' || o.mode !== 'subscription') return 'not a payment of a plan';
       const ws = await workspaceOf(event, m);
@@ -333,13 +379,16 @@ registerTaskHandler('payment_event', async ({ provider, event_id }) => {
 });
 
 // the provider stops charging what the product closed or moved to a free plan
-registerTaskHandler('payment_cancel', async ({ subscription_id }) => {
+// a move to a term paid once names the subscription at the provider it replaces: the payment of the
+// subscription is the term's already, and stays so
+registerTaskHandler('payment_cancel', async ({ subscription_id, provider_subscription = null, account = null }) => {
   const sub = (await db`select * from subscriptions where id = ${subscription_id}`)[0];
   const p = paymentProvider();
-  if (!sub?.payment?.provider_subscription || sub.payment.status === 'canceled' || !p) return { skipped: true };
-  await p.cancel(sub.payment.account, sub.payment.provider_subscription);
-  await db`update subscriptions set payment = ${{ ...sub.payment, status: 'canceled', stripe_status: 'canceled' }} where id = ${sub.id}`;
-  return { canceled: sub.payment.provider_subscription };
+  const ref = provider_subscription || sub?.payment?.provider_subscription;
+  if (!ref || !p || (!provider_subscription && sub?.payment?.status === 'canceled')) return { skipped: true };
+  await p.cancel(account || sub.payment.account, ref);
+  if (sub?.payment?.provider_subscription === ref) await db`update subscriptions set payment = ${{ ...sub.payment, status: 'canceled', stripe_status: 'canceled' }} where id = ${sub.id}`;
+  return { canceled: ref };
 });
 
 // a move between two paid plans: the price of the subscription at Stripe follows, prorated
@@ -405,8 +454,25 @@ export async function reconcile({ workspaceId = null } = {}) {
       errors.push({ subscription: sub.id, error: e.message });
     }
   }
+  // a renewal, or a move to a term, paid once, whose event was lost
+  const waiting = await db`select * from subscriptions where (
+      (pending_renewal->>'status' = 'awaiting_payment' and pending_renewal->>'checkout_session' is not null)
+      or (pending_transfer->>'status' = 'awaiting_payment' and pending_transfer->>'mode' = 'payment' and pending_transfer->>'checkout_session' is not null))
+    and (${workspaceId}::text is null or workspace_id = ${workspaceId})`;
+  for (const sub of waiting) {
+    try {
+      const renewal = sub.pending_renewal?.status === 'awaiting_payment';
+      const c = await p.checkoutSession(sub.payment?.account, (renewal ? sub.pending_renewal : sub.pending_transfer).checkout_session);
+      if (c.paymentStatus === 'unpaid' && c.status !== 'complete') continue;
+      const ws = (await db`select * from workspaces where id = ${sub.workspace_id}`)[0];
+      const outcome = renewal ? await settleRenewal(ws, sub, c) : await settleMove(ws, sub, c, sub.pending_transfer.to.plan_id);
+      if (outcome !== 'unchanged') changed.push({ subscription: sub.id, outcome });
+    } catch (e) {
+      errors.push({ subscription: sub.id, error: e.message });
+    }
+  }
   const suspended = await graceSweep();
-  return { checked: subs.length + once.length, changed, errors, suspended };
+  return { checked: subs.length + once.length + waiting.length, changed, errors, suspended };
 }
 
 export async function events(ws, { limit = 50, offset = 0, q = '' } = {}) {
