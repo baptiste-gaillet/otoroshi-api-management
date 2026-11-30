@@ -56,7 +56,7 @@ spec:
         app.kubernetes.io/name: {{ include "apim.fullname" . }}-controller
         {{- include "apim.labels" . | nindent 8 }}
       annotations:
-        {{- include "apim.checksums" . | nindent 8 }}
+        {{- include "apim.podAnnotations" . | nindent 8 }}
     spec:
       serviceAccountName: {{ include "apim.fullname" . }}-controller
       {{- with .Values.imagePullSecrets }}

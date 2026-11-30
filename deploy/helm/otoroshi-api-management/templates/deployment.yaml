@@ -14,7 +14,7 @@ spec:
         app.kubernetes.io/name: {{ include "apim.fullname" . }}
         {{- include "apim.labels" . | nindent 8 }}
       annotations:
-        {{- include "apim.checksums" . | nindent 8 }}
+        {{- include "apim.podAnnotations" . | nindent 8 }}
     spec:
       automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}

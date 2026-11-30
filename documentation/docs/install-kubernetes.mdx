@@ -320,9 +320,13 @@ labels are the ones yours select.
 | Value | Default | |
 |---|---|---|
 | `resources` | requests `100m` / `256Mi`, limit `1Gi` | the product's pods |
+| `podAnnotations` | `{}` | annotations on the pods of both deployments, for example `prometheus.io/scrape: "true"`. `checksum/config` and `checksum/secret` are reserved by the chart |
 | `podSecurityContext` | `runAsNonRoot`, `runAsUser: 10001`, `runAsGroup: 10001` | both deployments. `10001` is the user of the image: its home is the working directory, which another uid cannot open |
 | `securityContext` | no privilege escalation, every capability dropped | the containers of both |
 | `nodeSelector`, `tolerations`, `affinity` | none | both deployments |
+
+Scrape annotations alone do not configure access to metrics: the scraper must use `/api/metrics`
+and authenticate with the metrics token, as described in [Monitoring](./monitoring.mdx#who-reads-them).
 
 The pods mount no service account token but the controller's, and get none of the variables
 Kubernetes adds for each service of the namespace (`enableServiceLinks: false`). The readiness probe

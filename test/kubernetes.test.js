@@ -163,6 +163,17 @@ describe('the manifests', () => {
       expect(d.spec.template.spec.containers[0].envFrom).toEqual([{ configMapRef: { name: 'apim-otoroshi-api-management' } }, { secretRef: { name: 'apim-otoroshi-api-management-env' } }, { secretRef: { name: 'apim-payments' } }]);
       expect(Object.keys(d.spec.template.metadata.annotations).sort()).toEqual(['checksum/config', 'checksum/secret']);
     }
+    const annotated = helm('template', 'apim', 'otoroshi-api-management', '-n', 'apim', '--set', 'secrets.existingSecret=apim-secrets', '--set-string', 'podAnnotations.prometheus\\.io/scrape=true,podAnnotations.example\\.com/note=hello');
+    const deployments = YAML.parseAllDocuments(annotated).map((d) => d.toJSON()).filter((d) => d?.kind === 'Deployment');
+    expect(deployments).toHaveLength(2);
+    for (const d of deployments) {
+      expect(d.spec.template.metadata.annotations).toMatchObject({ 'prometheus.io/scrape': 'true', 'example.com/note': 'hello' });
+      expect(d.spec.template.metadata.annotations['checksum/config']).toBeTruthy();
+      expect(d.spec.template.metadata.annotations['checksum/secret']).toBeTruthy();
+    }
+    const reserved = Bun.spawnSync(['docker', 'run', '--rm', '-v', `${join(import.meta.dir, '..', 'deploy/helm')}:/charts`, '-w', '/charts', HELM, 'template', 'apim', 'otoroshi-api-management', '--set', 'secrets.existingSecret=apim-secrets', '--set-string', 'podAnnotations.checksum/config=override'], { stderr: 'pipe' });
+    expect(reserved.exitCode).not.toBe(0);
+    expect(reserved.stderr.toString()).toContain('podAnnotations cannot override the reserved annotation checksum/config');
     writeFileSync(join(DIR, 'extra.yaml'), extra);
     expect(kubectl('-n', 'apim', 'apply', '--dry-run=server', '-f', join(DIR, 'extra.yaml'))).toContain('secret/apim-otoroshi-api-management-env');
     // the metrics: every pod scraped with the token both deployments read, the alerts and the dashboard as their files
