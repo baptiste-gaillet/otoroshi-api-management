@@ -154,4 +154,22 @@ describe('the declarative document', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  test('as a resource Api of the Kubernetes controller: the same document, read back as it', async () => {
+    const { documentOf } = await import('../server/kube/controller.js');
+    const plain = await ok('GET', ws('/apis/beta/document'));
+    const resource = await ok('GET', ws('/apis/beta/document?format=kubernetes'));
+    expect(resource).toMatchObject({ apiVersion: 'otoroshi-apim.io/v1', kind: 'Api', metadata: { name: 'beta', namespace: WS, annotations: { 'otoroshi-apim.io/workspace': WS } } });
+    expect(resource.spec.slug).toBeUndefined();
+    expect(documentOf(resource)).toEqual({ apiVersion: plain.apiVersion, kind: plain.kind, metadata: { name: 'beta' }, spec: plain.spec });
+    expect((await ok('GET', ws('/apis/beta/document?format=kubernetes&namespace=apis'))).metadata.namespace).toBe('apis');
+    // a second version of the API: the version in the name of the resource, the slug in its spec
+    await ok('POST', ws('/apply'), [doc('beta', { version: '3.1.0' })]);
+    const v31 = (await ok('GET', ws('/apis'))).find((a) => a.slug === 'beta' && a.version === '3.1.0');
+    const second = await ok('GET', ws(`/apis/${v31.id}/document?format=kubernetes`));
+    expect(second.metadata.name).toBe('beta-3-1-0');
+    expect(second.spec.slug).toBe('beta');
+    expect(documentOf(second).metadata.name).toBe('beta');
+    expect((await call('GET', ws('/apis/beta/document?format=helm'))).status).toBe(400);
+  });
 });

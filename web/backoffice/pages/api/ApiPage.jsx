@@ -15,6 +15,7 @@ import { SubscriptionsTable } from '../Subscriptions.jsx';
 import { AnalyticsDashboard, SecurityEvents } from '../Observability.jsx';
 import { RequestComposer } from '../../../shared/composer.jsx';
 import { CodeView } from '../../../shared/code-editor.jsx';
+import { ExportModal } from './Export.jsx';
 import { tr, Tr } from '../../../shared/i18n.jsx';
 
 // console context: replay a request through this api on the gateway
@@ -69,6 +70,7 @@ function ApiEditor({ api, tab, item, reload }) {
   const [validation, setValidation] = useState(api.validation);
   const [order, setOrder] = useState(api.resolution_order);
   const [publishing, setPublishing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [deploying, setDeploying] = useState(null);
   // an api owned by a remote catalog changes at its source; publishing and deploying stay
   // operable, they are explicit acts when the catalog only writes drafts
@@ -204,6 +206,9 @@ function ApiEditor({ api, tab, item, reload }) {
         actions={
           <>
             <InsightLinks slug={slug} context={{ api: api.id }} />
+            <button className="btn" onClick={() => setExporting(true)} title={tr('the API as a file: for a remote catalog, the command line or Kubernetes')}>
+              <Icon name="download" /> {tr('Export')}
+            </button>
             {operable && (
             <>
               <button className="btn" disabled={dirty || !dep.latest_snapshot} onClick={() => setDeploying({ snapshot: dep.latest_snapshot?.id })} title={dirty ? tr('save the draft first') : ''}>
@@ -291,6 +296,7 @@ function ApiEditor({ api, tab, item, reload }) {
           </button>
         </div>
       )}
+      {exporting && <ExportModal api={api} dirty={dirty} onClose={() => setExporting(false)} />}
       {publishing && (
         <PublishModal
           api={api}

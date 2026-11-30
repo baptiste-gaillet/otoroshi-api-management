@@ -10,6 +10,14 @@ The declarative unit is the **API-version**: since a version is an API, one docu
 carries an API and its plans, with its documentation pages beside them. `apis get` produces it,
 `apply` consumes it, and [remote catalogs](./remote-catalogs.mdx) reconcile it.
 
+To start from an API that exists, **Export** on its page in the console gives its document — the
+draft as saved —, to copy or download as a file of a remote catalog or for `otoroshi-apim apply`; or
+the same API as a [resource of Kubernetes](./kubernetes.mdx). The admin API gives them too
+(`GET …/apis/<api>/document`, `?format=kubernetes`), and the command line
+(`otoroshi-apim apis get <ws> <api> [--kubernetes]`).
+
+![An API exported as a resource Api of Kubernetes](/img/screens/console-api-export.png)
+
 ```yaml
 apiVersion: otoroshi-apim.io/v1
 kind: Api

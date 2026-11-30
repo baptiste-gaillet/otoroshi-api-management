@@ -25,7 +25,7 @@ import { threatProtectionCatalog } from '../otoroshi/threats.js';
 import { metricsResponse } from '../metrics/index.js';
 import { runDriftDetection, driftReports, unmanagedApis, adoptedName, draftFromOtoroshi, adoptSubscriptions, trustedChains } from '../otoroshi/drift.js';
 import { buildOtoroshiApi, derivedEntities } from '../otoroshi/projection.js';
-import { exportWorkspace, importWorkspace, apiDocument, applyApiDocument } from '../domain/exchange.js';
+import { exportWorkspace, importWorkspace, apiDocument, applyApiDocument, kubernetesResource } from '../domain/exchange.js';
 import { gatewayBaseUrl } from './portal-api.js';
 import { consoleAuth, invalidateAuthSettings } from '../auth/settings.js';
 import * as email from '../domain/email.js';
@@ -1775,10 +1775,16 @@ r.delete('/workspaces/:ws/dictionaries/:d', async ({ ctx, params }) => {
   return { deleted: true };
 });
 
-// declarative api documents: the unit is the api-version
-r.get('/workspaces/:ws/apis/:api/document', async ({ ctx, params }) => {
+// declarative api documents: the unit is the api-version — as a file of a remote catalog, or
+// ?format=kubernetes as a resource Api of the Kubernetes controller (?namespace=, the workspace's name
+// by default)
+r.get('/workspaces/:ws/apis/:api/document', async ({ ctx, params, query }) => {
   const c = await ws(ctx, params);
-  return apiDocument(await apiOf(c, params));
+  const api = await apiOf(c, params);
+  const format = query.get('format') || 'document';
+  if (format === 'kubernetes') return kubernetesResource(api, { namespace: query.get('namespace') || null });
+  if (format !== 'document') throw badRequest('format is document or kubernetes');
+  return apiDocument(api);
 });
 
 r.post('/workspaces/:ws/apply', async ({ ctx, params, body, query }) => {

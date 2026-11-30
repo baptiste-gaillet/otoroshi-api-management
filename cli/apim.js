@@ -61,7 +61,9 @@ ${SETUP_HELP}
   members reject <ws> <request|email> [--message m] [--never]
                                        declined: they may ask again after the delay of the portal, or --never
   apis list <ws>
-  apis get <ws> <api>                  the declarative document of an api-version (-o yaml)
+  apis get <ws> <api> [--kubernetes [--namespace ns]]
+                                       the declarative document of an api-version (-o yaml), for apply and the
+                                       remote catalogs; --kubernetes, the same as a resource Api of the controller
   apis changes <ws> <api>              what the draft changes since the last snapshot
   apis publish <ws> <api> [--comment c] [--deploy]
   apis deploy <ws> <api> [--snapshot n] [--dry-run]
@@ -392,7 +394,8 @@ async function main() {
             ['id', 'id'],
           ]);
         case 'get': {
-          const doc = await call('GET', `${ws(w)}/apis/${need(api, '<api>')}/document`);
+          const q = flags.kubernetes ? `?format=kubernetes${typeof flags.namespace === 'string' ? `&namespace=${encodeURIComponent(flags.namespace)}` : ''}` : '';
+          const doc = await call('GET', `${ws(w)}/apis/${need(api, '<api>')}/document${q}`);
           if (OUTPUT === 'table') return console.log(YAML.stringify(doc));
           return print(doc);
         }

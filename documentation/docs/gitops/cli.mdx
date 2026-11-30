@@ -53,7 +53,7 @@ The same commands, three ways:
 | `members show <ws> <request\|email>` | a request: the answers, the motivation, the earlier requests of the person |
 | `members accept\|reject <ws> <request\|email> [--message m] [--never]` | the decision, told to the person; rejected, they may ask again after the delay of the portal, or `--never` |
 | `apis list <ws>` | name, version, lifecycle, gateway state, snapshot, plans, subscriptions |
-| `apis get <ws> <api>` | the [declarative document](./declarative-documents.mdx) of an API-version |
+| `apis get <ws> <api> [--kubernetes [--namespace ns]]` | the [declarative document](./declarative-documents.mdx) of an API-version; `--kubernetes`, the same as a [resource Api](./kubernetes.mdx) of the controller |
 | `apis changes <ws> <api>` | what the draft changes since the last snapshot |
 | `apis publish <ws> <api> [--comment c] [--deploy]` | freeze a snapshot, optionally deploy it |
 | `apis deploy <ws> <api> [--snapshot n] [--dry-run]` | deploy the latest (or a given) snapshot; `--dry-run` prints the catalogue and gateway diffs |

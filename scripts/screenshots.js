@@ -177,6 +177,12 @@ async function consoleTour(page) {
   const A = `${W}/apis/${books.id}`;
   await go(page, A);
   await shot(page, 'console-api-overview', 'API — how to call it, plans, effective resolution order');
+  // the API as a file: a document for a remote catalog or the command line, or a resource of Kubernetes
+  await click(page, 'Export');
+  await click(page, 'Kubernetes');
+  await settle(page, 1200);
+  await shot(page, 'console-api-export', 'API — exported as a file: the document of a remote catalog or the command line, or a resource Api of Kubernetes', { full: false });
+  await page.keyboard.press('Escape');
   await go(page, `${A}/resources`);
   await shot(page, 'console-api-resources', 'API — entrypoint and resources (projected as routes)');
   await click(page, 'edit');

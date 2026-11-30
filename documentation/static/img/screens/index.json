@@ -44,6 +44,10 @@
     "title": "API — how to call it, plans, effective resolution order"
   },
   {
+    "file": "console-api-export.png",
+    "title": "API — exported as a file: the document of a remote catalog or the command line, or a resource Api of Kubernetes"
+  },
+  {
     "file": "console-api-resources.png",
     "title": "API — entrypoint and resources (projected as routes)"
   },

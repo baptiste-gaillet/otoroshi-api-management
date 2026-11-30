@@ -145,6 +145,24 @@ export async function apiDocument(api) {
   };
 }
 
+// The same API-version as a resource Api of the Kubernetes controller: the spec of the document, the
+// workspace in its annotation, the namespace named after the workspace unless another is given. Its
+// name is the slug — with the version when the workspace holds several versions of the API, the slug
+// then in its spec. The controller reads it back as this document (server/kube/controller.js).
+export async function kubernetesResource(api, { namespace = null } = {}) {
+  const doc = await apiDocument(api);
+  const { workspace, name: slug } = doc.metadata;
+  const versions = (await db`select count(*)::int as n from apis where workspace_id = ${api.workspace_id} and slug = ${api.slug}`)[0].n;
+  const name = versions > 1 ? `${slug}-${String(api.version).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}` : slug;
+  const group = API_VERSION.split('/')[0];
+  return {
+    apiVersion: API_VERSION,
+    kind: API_KIND,
+    metadata: { name, namespace: namespace || workspace, annotations: { [`${group}/workspace`]: workspace } },
+    spec: { ...(name !== slug ? { slug } : {}), ...doc.spec },
+  };
+}
+
 // upsert by (workspace, slug, version). Writes the draft: publishing and deploying stay explicit
 // acts, unless the caller asks for them (the GitOps gesture). A document that lists its pages is
 // their truth: a page it no longer lists is deleted; a document without pages leaves them alone.

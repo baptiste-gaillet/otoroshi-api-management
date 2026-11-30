@@ -28,6 +28,10 @@ The notes of each release: the section of a version is the body of its GitHub re
   catalog, Kubernetes) —; a draft does not move to another domain; an API made before on another
   domain is not published until its domain changes. None: any domain, as before. A migration of the
   database. `otoroshi-apim workspaces domains <ws>` prints or sets them.
+- **Export an API as a file** — **Export** on its page —: its declarative document, for a remote
+  catalog or `otoroshi-apim apply`, or the same API as a resource Api of Kubernetes, its namespace
+  chosen; copied or downloaded. Also `GET …/apis/<api>/document?format=kubernetes` and
+  `otoroshi-apim apis get <ws> <api> --kubernetes`.
 - **The Helm chart**: `podAnnotations`, annotations on the pods of the product and of its controller,
   beside the checksums the chart sets, which they cannot override (#5); the values say how the keys
   of an existing Secret are named — `otoroshiClientId` is the key `otoroshi-client-id` (#6).

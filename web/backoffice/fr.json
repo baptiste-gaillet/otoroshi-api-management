@@ -2356,5 +2356,14 @@
   "one of the domains of the workspace: {0}": "un des domaines du workspace : {0}",
   "Domains of its APIs": "Domaines de ses API",
   "the domains its APIs may be served on: api.example.com, or *.example.com for any domain under it. None: any domain. A new API takes a domain under the first; an API on another domain is not published until its domain changes.": "les domaines sur lesquels ses API peuvent être servies : api.example.com, ou *.example.com pour tout domaine en dessous. Aucun : n’importe quel domaine. Une nouvelle API prend un domaine sous le premier ; une API sur un autre domaine n’est plus publiée tant que son domaine ne change pas.",
-  "api.example.com, *.example.com": "api.example.com, *.example.com"
+  "api.example.com, *.example.com": "api.example.com, *.example.com",
+  "the API as a file: for a remote catalog, the command line or Kubernetes": "l’API en fichier : pour un catalogue distant, la ligne de commande ou Kubernetes",
+  "Export {0} {1}": "Exporter {0} {1}",
+  "Download": "Télécharger",
+  "Remote catalog, command line": "Catalogue distant, ligne de commande",
+  "Kubernetes": "Kubernetes",
+  "The same API as a resource Api of the Kubernetes controller: {0}. Its workspace is in its annotation; its namespace, the name of the workspace unless another is given.": "La même API comme ressource Api du contrôleur Kubernetes : {0}. Son workspace est dans son annotation ; son namespace, le nom du workspace sauf si un autre est donné.",
+  "The declarative document of this API-version: a file of the repository of a remote catalog (Workspace settings › Catalogs), or {0}.": "Le document déclaratif de cette version d’API : un fichier du dépôt d’un catalogue distant (Réglages du workspace › Catalogues), ou {0}.",
+  "Namespace": "Namespace",
+  "The draft has changes not saved: the export is the draft as saved.": "Le brouillon a des changements non enregistrés : l’export est le brouillon enregistré."
 }

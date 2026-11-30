@@ -13,6 +13,11 @@ the group `otoroshi-apim.io/v1`. The controller — the role `controller` of the
 which projects them on the gateway as it does any other. They are the same model as the console,
 the [CLI](./cli.mdx) and the [remote catalogs](./remote-catalogs.mdx).
 
+An API that exists in the console is a resource to start from: **Export › Kubernetes** on its page —
+its namespace the name of its workspace unless another is given —, or
+`otoroshi-apim apis get <ws> <api> --kubernetes --namespace <ns>`. Its name is the slug of the API,
+with its version when the workspace holds several versions of it (the slug then in `spec.slug`).
+
 ```yaml
 apiVersion: otoroshi-apim.io/v1
 kind: Api
