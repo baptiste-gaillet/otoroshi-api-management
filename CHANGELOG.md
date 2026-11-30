@@ -28,6 +28,17 @@ The notes of each release: the section of a version is the body of its GitHub re
   catalog, Kubernetes) —; a draft does not move to another domain; an API made before on another
   domain is not published until its domain changes. None: any domain, as before. A migration of the
   database. `otoroshi-apim workspaces domains <ws>` prints or sets them.
+- **Links to Otoroshi**, wherever the console shows an entity it projects — an `Api`, its derived
+  certificates, auth modules and JWT verifiers, an `ApiSubscription` and its keys, a drift report, an
+  API of the gateway to adopt, what the setup made —, when the address of its backoffice is known
+  (`OTOROSHI_BACKOFFICE_URL`). The banner of an API links its `Api`, under **APIs** in Otoroshi 18,
+  not **Routes**.
+- **The page of an API says when its dashboards have nothing to show**: no event from the gateway
+  for fifteen minutes, or no call of the API yet — a call made to the backend directly is counted
+  nowhere.
+- **An announcement says whether it goes by email**, before and after it is published — and when it
+  does not, why: the workspace sends no email to the people of its portal, or not for announcements,
+  or the installation has no transport.
 - **A configuration file, said explicitly**: `otoroshi-apim serve --config apim.toml` — or
   `apim.env`, or `APIM_CONFIG_FILE` —, `setup` and `health` too. A `.env`, or a TOML whose keys are
   the variables or their paths (`[database] url` is `APIM_DATABASE_URL`). A variable set in the

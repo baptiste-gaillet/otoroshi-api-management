@@ -5,7 +5,20 @@ import { CodeEditor } from '../../../shared/code-editor.jsx';
 import { ListToolbar, Pager, useLocalPaging } from '../../../shared/lists.jsx';
 import { fmtDate } from '../../../shared/lib.js';
 import { useWs } from '../../context.jsx';
-import { tr } from '../../../shared/i18n.jsx';
+import { tr, Tr } from '../../../shared/i18n.jsx';
+
+// whether an announcement goes by email too, and when it does not, why — and where that changes
+function EmailDelivery() {
+  const { wapi, slug } = useWs();
+  const state = useLoad(() => wapi.get('/announcements/delivery'), [slug]);
+  const d = state.data;
+  if (!d) return null;
+  if (d.email) return <span>{tr('By email too.')}</span>;
+  const where = <Link key="l" className="link" to={`/ws/${slug}/settings/email`}>{tr('Workspace settings › Email')}</Link>;
+  if (d.reason === 'transport') return <span>{tr('Not by email: the installation has no email transport yet (Global settings › Email).')}</span>;
+  if (d.reason === 'kind') return <Tr text={'Not by email: this workspace sends no email for announcements — {0}.'} args={[where]} />;
+  return <Tr text={'Not by email: this workspace sends no email to the people of its portal — {0}.'} args={[where]} />;
+}
 
 // The announcements of an api, across its versions, like a blog on its page in the portal: published
 // at once, its subscribers told in their notifications; corrected or deleted afterwards, nobody told
@@ -30,7 +43,7 @@ function AnnouncementsList({ api, readOnly }) {
   return (
     <div className="col gap-16">
       <p className="muted small" style={{ margin: 0 }}>
-        {tr('Posts on the page of the API in the portal, for all its versions: its subscribers are told in their notifications when one is published.')}
+        {tr('Posts on the page of the API in the portal, for all its versions: its subscribers are told in their notifications when one is published.')} <EmailDelivery />
       </p>
       <ListToolbar paging={page} placeholder={tr('search the announcements')} onReload={state.reload} loading={state.loading}>
         {!readOnly && (
@@ -101,7 +114,13 @@ function AnnouncementEditor({ api, current, readOnly, reload }) {
         reload();
       } else {
         const r = await wapi.post(`/apis/${api.id}/announcements`, { title, body, notify });
-        toast(r.told ? tr('Announcement published: {0} team(s) of subscribers told', [r.told]) : tr('Announcement published'));
+        toast(
+          !r.told
+            ? tr('Announcement published')
+            : r.emailed
+              ? tr('Announcement published: {0} team(s) of subscribers told, by email too', [r.told])
+              : tr('Announcement published: {0} team(s) of subscribers told in their notifications — not by email', [r.told])
+        );
         navigate(`${list}/${r.id}`, { replace: true });
       }
     } catch (e) {
@@ -185,7 +204,14 @@ function AnnouncementEditor({ api, current, readOnly, reload }) {
                     {tr('A correction is not notified again.')}
                   </p>
                 ) : (
-                  <Switch checked={notify} onChange={setNotify} label={tr('Tell the subscribers of every version in their notifications')} />
+                  <>
+                    <Switch checked={notify} onChange={setNotify} label={tr('Tell the subscribers of every version in their notifications')} />
+                    {notify && (
+                      <p className="faint small" style={{ margin: 0 }}>
+                        <EmailDelivery />
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             ) : (

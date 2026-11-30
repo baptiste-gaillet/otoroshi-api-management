@@ -88,8 +88,11 @@ describe('the announcements of an api', () => {
   test('published at once on its page in the portal, across its versions; the subscribers of every version told, nobody else', async () => {
     // written from the page of the second version: alice, on the first one, is told
     const base = `/workspaces/${WS}/apis/${state.atlas2.id}/announcements`;
+    // the workspace sends no email to the people of its portal: said before, and after
+    expect(await ok('GET', `/workspaces/${WS}/announcements/delivery`)).toEqual({ email: false, reason: 'workspace' });
     const n = await ok('POST', base, { title: 'Version 2 is out', body: 'Move to **2.0.0** before June.' });
     expect(n.told).toBe(1);
+    expect(n).toMatchObject({ emailed: false, delivery: { email: false, reason: 'workspace' } });
     const mine = await told('alice', 'api.announcement');
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ title: 'Atlas — Version 2 is out', body: 'Move to 2.0.0 before June.', link: `/apis/${state.atlas.slug}/announcements/${n.id}` });

@@ -150,6 +150,13 @@ figures identical.
 
 They speak the catalogue's vocabulary — APIs, plans, applications — not the infrastructure's.
 
+The banner of the page of a deployed API says when they have nothing to show: no event received from
+the gateway for fifteen minutes — no traffic, or the data exporter does not reach the product
+(**Gateway › Status**) —, or no call of this API yet. A call refused by the gateway — a key missing,
+a quota spent — is counted as any, on its API, with no subscription when it carried no key; a call
+made to the backend directly does not go through the gateway, and is counted nowhere (`traffic` on
+`GET …/apis/<api>`: `last_call_at`, `gateway_last_event_at`).
+
 - **Console → Observability**, and **Operate › Analytics** on the page of an API, *Usage* on an application. One row of
   filters scopes everything below it, and lives in the URL, so a filtered view is a bookmark: the
   timeframe — from the last 5 minutes to the last year, or a custom range — the API, its plan, an

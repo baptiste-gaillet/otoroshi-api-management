@@ -15,7 +15,10 @@ gateway needs to *enforce* is pushed.
 
 ## The `Api` entity
 
-Deploying a snapshot writes one Otoroshi `Api` entity, whose id is the product's API id:
+Deploying a snapshot writes one Otoroshi `Api` entity, whose id is the product's API id. In the
+backoffice of Otoroshi 18 it is under **APIs**, not **Routes**: an `Api` holds its routes — one per
+resource — itself, they are not listed as routes of their own. The banner of the page of the API in
+the console links it, *its Api in Otoroshi*.
 
 ```json
 {
@@ -161,6 +164,19 @@ of them. What keeps working while the gateway, or the product, is down:
 
 *No longer need to* is not *no longer able to*. In **API → Settings → Technical details**
 the console shows the Otoroshi entity behind the API, the marker, the gateway's own deployment count,
-a link to open it in the Otoroshi backoffice, and the entity exactly as the gateway holds it. The
+a link to open it in the Otoroshi backoffice, and the entity exactly as the gateway holds it.
+
+Wherever it shows an entity it projects, the console links it in the backoffice of Otoroshi — when
+its address is known, `OTOROSHI_BACKOFFICE_URL` (`config.otoroshi.backofficeUrl` in the Helm chart,
+or **Gateway › Connection**):
+
+| Where | The entity of Otoroshi |
+|---|---|
+| the banner of the page of an API, its technical details | its `Api` |
+| the technical details: the derived objects | each `Certificate`, `AuthModule`, `JwtVerifier` |
+| a subscription | its `ApiSubscription`, and the key of each of its credentials |
+| **Gateway › Drift** | the `Api` or the `ApiSubscription` of each report |
+| **APIs › Adopt from gateway** | each `Api` of the gateway the product does not manage |
+| **Gateway › Setup**, a run | each key, data exporter and route it made | The
 admin API serves the same at `GET /api/workspaces/<ws>/apis/<api>/projection`: the expected entity,
 the actual one and the last drift report.

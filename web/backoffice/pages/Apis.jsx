@@ -9,6 +9,7 @@ import { ApisTabs } from './PolicyGroups.jsx';
 import { PromoteModal } from './Promote.jsx';
 import { tr, Tr } from '../../shared/i18n.jsx';
 import { domainAllowed, suggestDomain } from '../../shared/domains.js';
+import { OtoroshiLink } from '../otoroshi.jsx';
 
 export function deploymentLabel(a) {
   const d = a.deployment;
@@ -116,7 +117,9 @@ function AdoptModal({ onClose, onAdopted }) {
                     <tr key={a.id}>
                       <td>
                         <div className="bold">{a.name}</div>
-                        <div className="faint tiny mono">{a.id}</div>
+                        <div className="faint tiny mono">
+                          {a.id} <OtoroshiLink kind="api" args={[a.id]} />
+                        </div>
                       </td>
                       <td className="mono small">
                         {a.domain}

@@ -166,7 +166,7 @@ export async function runDriftDetection({ workspaceId = null } = {}) {
 }
 
 export async function driftReports(workspaceId) {
-  return db`select r.*, coalesce(a.name || ' ' || a.version, app.name || ' → ' || coalesce(s.request->>'plan_name', s.plan_id), r.entity_id) as label
+  return db`select r.*, s.api_id as subscription_api_id, coalesce(a.name || ' ' || a.version, app.name || ' → ' || coalesce(s.request->>'plan_name', s.plan_id), r.entity_id) as label
     from drift_reports r
     left join apis a on r.entity_kind = 'api' and a.id = r.entity_id
     left join subscriptions s on r.entity_kind = 'subscription' and s.id = r.entity_id

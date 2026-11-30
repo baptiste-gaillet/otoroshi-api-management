@@ -13,6 +13,7 @@ import { ListToolbar, Pager, useLocalPaging } from '../../../shared/lists.jsx';
 import { tr, Tr } from '../../../shared/i18n.jsx';
 import { KeptFromGateway } from './Kept.jsx';
 import { domainAllowed } from '../../../shared/domains.js';
+import { OtoroshiLink } from '../../otoroshi.jsx';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const rid = (p) => `${p}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
@@ -1054,11 +1055,7 @@ export function SettingsTab({ api, draft, setDraft, identity, setIdent, readOnly
                   <dt>{tr('On the gateway')}</dt>
                   <dd>
                     {p.actual ? <StatusBadge status="deployed" label={tr('present')} /> : <StatusBadge status="none" label={tr('absent')} />}{' '}
-                    {p.actual && p.otoroshi.backoffice_url && (
-                      <a className="link small" href={p.otoroshi.backoffice_url} target="_blank" rel="noreferrer">
-                        {tr('open in the Otoroshi backoffice')} <Icon name="external" size={12} />
-                      </a>
-                    )}
+                    {p.actual && <OtoroshiLink kind="api" args={[api.id]} label={tr('open in the Otoroshi backoffice')} />}
                   </dd>
                   <dt>{tr('Ownership marker')}</dt>
                   <dd className="mono small">{p.actual?.metadata?.created_by || '—'}</dd>
@@ -1094,7 +1091,8 @@ export function SettingsTab({ api, draft, setDraft, identity, setIdent, readOnly
                           <>
                             {derivedPage.items.map((d) => (
                               <span key={d.id} className="small">
-                                {d.kind} <span className="mono">{d.id}</span> {d.present ? <StatusBadge status="deployed" label={tr('present')} /> : <StatusBadge status="missing" />}
+                                {d.kind} <span className="mono">{d.id}</span> {d.present ? <StatusBadge status="deployed" label={tr('present')} /> : <StatusBadge status="missing" />}{' '}
+                                {d.present && <OtoroshiLink kind={{ Certificate: 'certificate', AuthModule: 'authModule', JwtVerifier: 'jwtVerifier' }[d.kind]} args={[d.id]} />}
                               </span>
                             ))}
                             <Pager paging={derivedPage} total={derivedPage.total} />

@@ -88,7 +88,9 @@ const withPortal = (w) => ({ ...identity.maskWorkspace(w), portal_url: portalUrl
 r.get('/me', async ({ ctx }) => {
   identity.requireUser(ctx);
   const workspaces = (await identity.listWorkspacesFor(ctx.user)).map(withPortal);
-  return { user: identity.publicUser(ctx.user), workspaces, installation: { tenancy: config.tenancy, portal: currentForm() } };
+  // the backoffice of the gateway, when it is known: the console links the entities it projects there
+  const backoffice = (await gatewaySettings()).backofficeUrl || null;
+  return { user: identity.publicUser(ctx.user), workspaces, installation: { tenancy: config.tenancy, portal: currentForm(), otoroshi_backoffice: backoffice ? backoffice.replace(/\/$/, '') : null } };
 });
 
 r.get('/me/tokens', async ({ ctx }) => {
@@ -827,10 +829,12 @@ r.post('/workspaces/:ws/apis', async ({ ctx, params, body }) => {
 r.get('/workspaces/:ws/apis/:api', async ({ ctx, params }) => {
   const c = await ws(ctx, params);
   const api = await apiOf(c, params);
-  const [status, pending, versions] = await Promise.all([
+  const [status, pending, versions, traffic] = await Promise.all([
     deployments.deploymentStatus(api),
     apis.pendingChanges(api),
     apis.versionsOf(c.workspace.id, api.slug),
+    // a call of it seen by the analytics, and an event of the gateway at all: what the page of the api says
+    analytics.trafficOf(api.id).catch(() => null),
   ]);
   const draft = normalizeDraft(api.draft);
   return {
@@ -838,6 +842,7 @@ r.get('/workspaces/:ws/apis/:api', async ({ ctx, params }) => {
     draft,
     base_url: await gatewayBaseUrl(draft),
     deployment: status,
+    traffic,
     pending_changes: { hasChanges: pending.hasChanges, count: pending.changes?.length ?? null, base: pending.snapshot },
     validation: await apis.validateWithMetadata(c.workspace.id, draft, { apiId: api.id }),
     resolution_order: resolutionOrder(draft),
@@ -913,6 +918,12 @@ r.post('/workspaces/:ws/apis/:api/reviews/:review/hide', async ({ ctx, params, b
 });
 
 // the announcements of an api, across its versions: published at once, its subscribers told
+// whether the announcements of the workspace go by email — the console says it before one is published
+r.get('/workspaces/:ws/announcements/delivery', async ({ ctx, params }) => {
+  const c = await ws(ctx, params);
+  return email.emailDelivery(c.workspace, 'portal', 'api.announcement');
+});
+
 r.get('/workspaces/:ws/apis/:api/announcements', async ({ ctx, params }) => {
   const c = await ws(ctx, params);
   const api = await apiOf(c, params);

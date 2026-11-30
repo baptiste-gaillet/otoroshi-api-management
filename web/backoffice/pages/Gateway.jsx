@@ -8,6 +8,7 @@ import { api, useSession } from '../context.jsx';
 import { PageHead } from '../layout.jsx';
 import { tr, Tr } from '../../shared/i18n.jsx';
 import { DeclaredNotice, ManagedFieldset } from '../declared.jsx';
+import { OtoroshiLink } from '../otoroshi.jsx';
 
 // one installation drives one Otoroshi cluster: its health, the projection queue and the
 // drift live here, not in a "clusters" list
@@ -207,7 +208,12 @@ function DriftList({ list, reports }) {
                     <div className="bold">
                       {r.label || r.entity_id} <span className="faint small">{r.otoroshi_kind}</span>
                     </div>
-                    <div className="faint tiny mono">{r.otoroshi_id}</div>
+                    <div className="faint tiny mono">
+                      {r.otoroshi_id}{' '}
+                      {/* what the gateway holds, to look at it — gone, it has nothing to show */}
+                      {r.status !== 'missing' && r.otoroshi_kind === 'Api' && <OtoroshiLink kind="api" args={[r.otoroshi_id]} />}
+                      {r.status !== 'missing' && r.otoroshi_kind === 'ApiSubscription' && <OtoroshiLink kind="subscription" args={[r.subscription_api_id, r.otoroshi_id]} />}
+                    </div>
                     {r.status === 'drifted' && (
                       <div className="mt-8">
                         <DiffView changes={r.diff} />
@@ -529,6 +535,9 @@ function Ingestion() {
 }
 
 // what the product needs on the gateway, created or repaired: the same run as otoroshi-apim setup
+// the kinds of entity the setup makes, as the backoffice of Otoroshi lists them
+const SETUP_KINDS = { Apikey: 'apikey', DataExporter: 'exporter', Route: 'route', AuthModule: 'authModule', Certificate: 'certificate' };
+
 const SETUP_PARTS = {
   key: () => tr('the admin key the product calls the gateway with, its own'),
   exporter: () => tr('the data exporter that feeds the ingester'),
@@ -561,7 +570,9 @@ function SetupReport({ report }) {
               {p.actions.map((a) => (
                 <div key={`${a.kind}-${a.id}`} className="col" style={{ paddingLeft: 16 }}>
                   <span className="mono small">
-                    {OP_MARK[a.op] || a.op} {a.kind} {a.id} <span className="muted">{a.name}</span>
+                    {OP_MARK[a.op] || a.op} {a.kind} {a.id} <span className="muted">{a.name}</span>{' '}
+                    {/* what the setup made, in the backoffice of the gateway — not what a dry run would make */}
+                    {!report.dryRun && a.op !== 'delete' && <OtoroshiLink kind={SETUP_KINDS[a.kind]} args={[a.id]} />}
                   </span>
                   {(a.changes || []).map((c, i) => (
                     <span key={i} className="mono tiny muted" style={{ paddingLeft: 16 }}>

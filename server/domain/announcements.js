@@ -6,6 +6,7 @@ import { db, newId } from '../db/index.js';
 import { badRequest, notFound } from '../http/router.js';
 import { audit } from './audit.js';
 import { notifySubscribers } from './notifications.js';
+import { emailDelivery } from './email.js';
 
 const TITLE_MAX = 200;
 const BODY_MAX = 20000;
@@ -74,7 +75,10 @@ export async function createAnnouncement(ctx, api, input = {}) {
     summary: `announcement "${v.title}" published on ${api.name}${told ? `, ${told} team(s) of subscribers told` : ''}`,
     data: { announcement_id: id, told },
   });
-  return { ...rows[0], told };
+  // told in their notifications; by email too when the workspace sends it — the console says which
+  const ws = (await db`select email from workspaces where id = ${api.workspace_id}`)[0];
+  const delivery = await emailDelivery(ws, 'portal', 'api.announcement');
+  return { ...rows[0], told, emailed: told > 0 && delivery.email, delivery };
 }
 
 // corrected in place: nobody is told again

@@ -76,6 +76,13 @@ each one on a page of its own, written in Markdown (**Edit**, **Preview**), publ
 notifications, unless the producer publishes it quietly. A correction is not told again; a deleted one
 leaves the page, the notifications already sent stay. Announcements never reach the gateway.
 
+They go **by email too** when the workspace sends its portal's notifications by email — **Workspace
+settings › Email**, off by default, then the kind *announcement* — and the installation has a
+[transport](../install.mdx#email). The console says which, before and after one is published —
+*By email too*, or *Not by email*, why and where it changes (`GET …/announcements/delivery`; the
+answer of a publication carries `emailed` and `delivery`). The test email of **Global settings ›
+Email** checks the transport only.
+
 ```bash
 otoroshi-apim announcements publish default books --title "Version 2 is out" -f v2.md
 ```

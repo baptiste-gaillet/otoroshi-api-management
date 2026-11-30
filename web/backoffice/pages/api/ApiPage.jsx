@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useRouter } from '../../../shared/router.jsx';
 import { InsightLinks } from '../../insights.jsx';
-import { fmtRelative } from '../../../shared/lib.js';
+import { fmtDate, fmtRelative } from '../../../shared/lib.js';
 import { Badge, Callout, DiffView, Dropdown, Field, Icon, Input, Loader, MenuItem, Modal, StatusBadge, SubTabs, Switch, Tabs, errorMessage, useLoad, useToast } from '../../../shared/ui.jsx';
 import { useWs } from '../../context.jsx';
 import { PageHead } from '../../layout.jsx';
@@ -16,6 +16,7 @@ import { AnalyticsDashboard, SecurityEvents } from '../Observability.jsx';
 import { RequestComposer } from '../../../shared/composer.jsx';
 import { CodeView } from '../../../shared/code-editor.jsx';
 import { ExportModal } from './Export.jsx';
+import { OtoroshiLink } from '../../otoroshi.jsx';
 import { tr, Tr } from '../../../shared/i18n.jsx';
 
 // console context: replay a request through this api on the gateway
@@ -361,6 +362,13 @@ function DeploymentBanner({ api, onDeploy, onRedeploy, onPublish, readOnly, dirt
         {pc.hasChanges && <span> <Tr text={'· the draft has {0} unpublished change{1}'} args={[pc.count ?? '', pc.count === 1 ? '' : tr('s')]} /></span>}
         {dep.last?.status === 'failed' && <span className="negative-text"> <Tr text={'· last deployment failed: {0}'} args={[dep.last.error]} /></span>}
         {dep.last?.status === 'pending' && <span> {tr('· deployment pending (the gateway will receive it when reachable)')}</span>}
+        {dep.current && !lost && (
+          <span>
+            {' · '}
+            <OtoroshiLink kind="api" args={[api.id]} label={tr('its Api in Otoroshi')} />
+          </span>
+        )}
+        {dep.current && !lost && <Traffic api={api} />}
       </div>
       {!readOnly && dep.out_of_sync && (
         <button className="btn sm" onClick={onDeploy} disabled={dirty}>
@@ -372,6 +380,32 @@ function DeploymentBanner({ api, onDeploy, onRedeploy, onPublish, readOnly, dirt
           <Icon name="rocket" /> <Tr text={'Deploy #{0} again'} args={[dep.current.snapshot_number]} />
         </button>
       )}
+    </div>
+  );
+}
+
+// what the analytics have seen of a deployed api: nothing from the gateway at all — no traffic, or its
+// data exporter does not reach the product —, or no call of this api yet — one made to its backend
+// directly does not go through the gateway
+const QUIET_MS = 15 * 60 * 1000;
+function Traffic({ api }) {
+  const t = api.traffic;
+  if (!t) return null;
+  const quiet = !t.gateway_last_event_at || Date.now() - new Date(t.gateway_last_event_at).getTime() > QUIET_MS;
+  if (quiet) {
+    return (
+      <div className="small" style={{ marginTop: 4 }}>
+        <Tr
+          text={'The analytics have received no event from the gateway {0}: no traffic, or its data exporter does not reach the product — {1}.'}
+          args={[t.gateway_last_event_at ? tr('since {0}', [fmtDate(t.gateway_last_event_at)]) : tr('yet'), <Link key="s" className="link" to="/gateway/status">{tr('Gateway › Status')}</Link>]}
+        />
+      </div>
+    );
+  }
+  if (t.last_call_at) return null;
+  return (
+    <div className="small" style={{ marginTop: 4 }}>
+      {tr('No call of this API has gone through the gateway yet: called at {0}, it is counted here. A call made to its backend directly does not go through the gateway, and is not counted.', [api.base_url || api.draft.entrypoint.domain])}
     </div>
   );
 }

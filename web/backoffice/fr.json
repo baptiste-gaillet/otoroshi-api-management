@@ -2370,5 +2370,22 @@
   "set by the installation": "défini par l’installation",
   "Set by the installation": "Défini par l’installation",
   "These settings are declared by the installation — the globalSettings of the Helm chart, or the file APIM_SETTINGS_FILE: they change there, and apply at the next start. The console shows them, and cannot change them.": "Ces réglages sont déclarés par l’installation — les globalSettings du chart Helm, ou le fichier APIM_SETTINGS_FILE : ils changent là-bas, et s’appliquent au prochain démarrage. La console les montre, et ne peut pas les changer.",
-  "Their first values came from the installation (the globalSettings of the Helm chart): they are the console’s since.": "Leurs premières valeurs viennent de l’installation (les globalSettings du chart Helm) : elles appartiennent à la console depuis."
+  "Their first values came from the installation (the globalSettings of the Helm chart): they are the console’s since.": "Leurs premières valeurs viennent de l’installation (les globalSettings du chart Helm) : elles appartiennent à la console depuis.",
+  "By email too.": "Par email aussi.",
+  "Workspace settings › Email": "Réglages du workspace › Email",
+  "Not by email: the installation has no email transport yet (Global settings › Email).": "Pas par email : l’installation n’a pas encore de transport email (Réglages globaux › Email).",
+  "Not by email: this workspace sends no email for announcements — {0}.": "Pas par email : ce workspace n’envoie pas d’email pour les annonces — {0}.",
+  "Not by email: this workspace sends no email to the people of its portal — {0}.": "Pas par email : ce workspace n’envoie pas d’email aux personnes de son portail — {0}.",
+  "Announcement published: {0} team(s) of subscribers told, by email too": "Annonce publiée : {0} équipe(s) d’abonnés prévenue(s), par email aussi",
+  "Announcement published: {0} team(s) of subscribers told in their notifications — not by email": "Annonce publiée : {0} équipe(s) d’abonnés prévenue(s) dans leurs notifications — pas par email",
+  "its Api in Otoroshi": "son Api dans Otoroshi",
+  "The analytics have received no event from the gateway {0}: no traffic, or its data exporter does not reach the product — {1}.": "Les analytics n’ont reçu aucun événement de la gateway {0} : pas de trafic, ou son exportateur de données n’atteint pas le produit — {1}.",
+  "since {0}": "depuis le {0}",
+  "yet": "pour l’instant",
+  "Gateway › Status": "Gateway › Statut",
+  "No call of this API has gone through the gateway yet: called at {0}, it is counted here. A call made to its backend directly does not go through the gateway, and is not counted.": "Aucun appel de cette API n’est encore passé par la gateway : appelée sur {0}, elle est comptée ici. Un appel fait directement à son backend ne passe pas par la gateway, et n’est pas compté.",
+  "its ApiSubscription in Otoroshi": "son ApiSubscription dans Otoroshi",
+  "its key": "sa clé",
+  "open it in the backoffice of Otoroshi": "l’ouvrir dans le backoffice d’Otoroshi",
+  "in Otoroshi": "dans Otoroshi"
 }

@@ -469,3 +469,11 @@ export async function ingestStats() {
   const run = (await db`select value from settings where key = 'ingest.last_run'`)[0]?.value || null;
   return { ...c, ...r, ...a, ...h, rollup_pending: w.pending, daily_before: await dailyBefore(), last_run: run };
 }
+
+// what the analytics have seen of an api: its last call, and the last call of any api — whether the
+// gateway sends its events at all. Read on the calls kept (the retention of the computed path)
+export async function trafficOf(apiId) {
+  const [[mine], [any]] = await Promise.all([adb`select max(at) as at from calls where api_id = ${apiId}`, adb`select max(at) as at from calls`]);
+  return { last_call_at: mine?.at || null, gateway_last_event_at: any?.at || null };
+}
+

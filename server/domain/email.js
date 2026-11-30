@@ -201,6 +201,16 @@ export function normalizeWorkspaceEmail(input = {}) {
 
 export const wantsEmail = (cfg, face, kind) => !!cfg?.[face]?.enabled && EMAIL_KINDS[face]?.includes(kind) && cfg[face].kinds?.[kind] !== false;
 
+// whether a notification of a kind goes by email in a workspace — and when it does not, why: the
+// installation has no transport, the workspace sends no email to that face, or not for that kind
+export async function emailDelivery(ws, face, kind) {
+  const cfg = normalizeWorkspaceEmail(ws?.email || {});
+  if (!cfg[face]?.enabled) return { email: false, reason: 'workspace' };
+  if (cfg[face].kinds?.[kind] === false) return { email: false, reason: 'kind' };
+  if (!emailReady(await emailSettings())) return { email: false, reason: 'transport' };
+  return { email: true, reason: null };
+}
+
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // the email of a notification: its title, its text, a link to where it is dealt with — the portal of

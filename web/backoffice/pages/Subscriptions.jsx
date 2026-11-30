@@ -9,6 +9,7 @@ import { PageHead } from '../layout.jsx';
 import { ListToolbar, Pager, useLocalPaging, usePaging } from '../../shared/lists.jsx';
 import { tr, Tr } from '../../shared/i18n.jsx';
 import { termText } from './api/Plans.jsx';
+import { OtoroshiLink } from '../otoroshi.jsx';
 
 export function SubscriptionsTable({ query = '', showApi = true, showApp = true, onChanged }) {
   const { wapi } = useWs();
@@ -229,6 +230,8 @@ export function SubscriptionDrawer({ id, onClose, onChanged }) {
               <Badge>{tr(AUTH_LABELS[s.auth_kind])}</Badge>
               <span className="muted small">{tr('gateway:')} </span>
               <StatusBadge status={s.projection?.status || 'none'} />
+              {/* on the gateway while it holds a key: running, suspended, expired */}
+              {['active', 'suspended', 'expired'].includes(s.status) && <OtoroshiLink kind="subscription" args={[s.api_id, s.id]} label={tr('its ApiSubscription in Otoroshi')} />}
             </div>
             {s.projection?.error && <Callout kind="warning" title={tr('Projection')}>{s.projection.error}</Callout>}
             <div className="row wrap">
@@ -397,7 +400,9 @@ export function SubscriptionDrawer({ id, onClose, onChanged }) {
                     </div>
                     <dl className="kv">
                       <dt>{tr('Client id')}</dt>
-                      <dd className="mono">{c.client_id}</dd>
+                      <dd className="mono">
+                        {c.client_id} {c.status === 'active' && ['active', 'suspended', 'expired'].includes(s.status) && <OtoroshiLink kind="apikey" args={[c.client_id]} label={tr('its key')} />}
+                      </dd>
                       <dt>{tr('Client secret')}</dt>
                       <dd>
                         <Secret value={c.client_secret} />

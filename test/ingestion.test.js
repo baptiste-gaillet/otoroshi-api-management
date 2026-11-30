@@ -236,6 +236,17 @@ describe('the retention', () => {
   });
 });
 
+describe('the traffic of an api', () => {
+  test('its last call and the last event of the gateway, on the page of the api', async () => {
+    const before = (await ok('GET', `/workspaces/${WS}/apis/${apiId}`)).traffic;
+    await ingest([event(`${RUN}-traffic-1`, { status: 401, duration: 3, path: '/v1/traffic' })]);
+    const after = (await ok('GET', `/workspaces/${WS}/apis/${apiId}`)).traffic;
+    expect(after.last_call_at).toBeTruthy();
+    expect(new Date(after.gateway_last_event_at) >= new Date(after.last_call_at)).toBe(true);
+    if (before.last_call_at) expect(new Date(after.last_call_at) >= new Date(before.last_call_at)).toBe(true);
+  });
+});
+
 describe('the dashboards', () => {
   test('latency, throughput, responses over time and the tops, filtered by status class', async () => {
     const before = await ok('GET', `/workspaces/${WS}/analytics?api=${apiId}&from=${new Date(Date.now() - 3600e3).toISOString()}`);
