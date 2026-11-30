@@ -48,6 +48,8 @@ config:
   extraEnv: {}
 
 # the secrets: an existing Secret (with the keys below), or the values here
+# helm values use camelCase; secret keys use kebab-case.
+# example: otoroshiClientId (helm) -> otoroshi-client-id (kubernetes secret)
 secrets:
   existingSecret: ""
   databaseUrl: ""
