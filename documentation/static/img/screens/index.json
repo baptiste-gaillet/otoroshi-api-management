@@ -376,6 +376,14 @@
     "title": "Plan editor — a term: its subscriptions expire 14 days after they start, the consumer told before the end"
   },
   {
+    "file": "console-plan-renewal.png",
+    "title": "Plan editor — a term renewable from the portal: from 30 days before its end to 15 days after it"
+  },
+  {
+    "file": "console-subscription-renewal.png",
+    "title": "A subscription renewable from the portal — its window, and a renewal by a producer at once"
+  },
+  {
     "file": "console-subscription-term.png",
     "title": "A subscription to a plan with a term — its end, from the term of its plan, moved by hand if need be"
   },
@@ -526,6 +534,10 @@
   {
     "file": "portal-join-pending.png",
     "title": "Portal — the request to join, its answers, waiting for an administrator"
+  },
+  {
+    "file": "portal-renewal.png",
+    "title": "Portal — a subscription that ends soon, renewed from the portal for another term, the same keys"
   },
   {
     "file": "portal-subscribe.png",

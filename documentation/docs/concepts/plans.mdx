@@ -290,9 +290,38 @@ ten years at most. Without one, the default, a subscription runs until it is clo
   applies to the new subscriptions only.
 - A subscription that moves to a plan of no term loses the end its term gave it — not an end a
   producer set; moved to a plan with a term, the term starts again at the move. A shorter term, or a
-  term where there was none, is a change of contract: it waits for the consumer's consent.
+  term where there was none, is a change of contract: it waits for the consumer's consent. An
+  expired subscription moves too — a trial that ended moves to a paid tier, its key kept.
 
 ![The portal shows the term of a plan beside its limits](/img/screens/portal-plans-term.png)
+
+### Renewal
+
+A subscription with a term is **renewed** for another term — the same subscription, the same keys:
+
+- **early**, before its end: the new term starts at the current end date, no day lost;
+- **late**, once expired: the new term starts at the renewal, and its keys work again.
+
+The term is the plan's as its deployed snapshot runs it, and the reminders count again towards the
+new end. Renewing from the portal is the consumer's when the plan says so (**Renewable from the
+portal**, off by default — a trial usually is not):
+
+| Option | |
+|---|---|
+| opens | how many days before the end the consumer may renew — 30 by default |
+| possible after the end | how many days after it, the subscription expired — 30 by default; past it, the consumer subscribes again |
+| renewals at most | how many times — no limit by default |
+
+The plan has to be published. On a plan with **manual approval** the renewal waits for a producer,
+who accepts or declines it with a message; on a **paid** plan it is paid first, once, through a
+Checkout — accepted first when the plan is reviewed —, and the term is extended once the payment is
+confirmed. Until then the subscription stays as it is, and the consumer may drop the renewal.
+
+A **producer** renews at once — from the console, the admin API or the command line —, whatever the
+window, the count or the option of the plan, and without a payment: as when they move an end date.
+Each renewal is kept on the subscription: when, by whom, from which end to which, paid or not.
+
+![A term renewable from the portal: from 30 days before its end to 15 days after it](/img/screens/console-plan-renewal.png)
 
 ## Pricing
 
@@ -302,6 +331,6 @@ grace period. The product decides access, Stripe decides the money: a paid subsc
 in the snapshot: changing a price is a publication. How the money goes: [Payments](../payments.mdx).
 
 A paid plan with a [term](#term) is **paid once for it**: its price is the price of the whole term,
-through a Checkout in payment mode; Stripe renews nothing. Its usage is not billed (a plan billed by
-its usage and given a term is refused at publication), and a subscription does not move to it or
-from it — it is subscribed to.
+through a Checkout in payment mode; Stripe renews nothing — a [renewal](#renewal) is paid again, once.
+Its usage is not billed (a plan billed by its usage and given a term is refused at publication). A
+move to it is paid first, whatever the plan it leaves.

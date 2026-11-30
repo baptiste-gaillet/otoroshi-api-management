@@ -67,9 +67,18 @@ it**: no subscription at Stripe, nothing renewed by Stripe on its own.
   (`checkout.session.async_payment_failed`) leaves it waiting, to be paid again.
 - Its term starts once it is paid; at its end it expires, its keys disabled — the
   [term](./concepts/plans.mdx#term). Closing it earlier refunds nothing: a refund is made at Stripe.
-- No grace period, no usage billed, no move to it or from it. Its end date is the producer's: moving
-  it is a gesture, not a payment.
-- A lost event is caught by the reconciliation, which reads the Checkout again.
+- No grace period, no usage billed. Its end date is the producer's: moving it is a gesture, not a
+  payment.
+- **Renewed** from the portal when its plan allows it ([renewal](./concepts/plans.mdx#renewal)): paid
+  again, once, through a Checkout of the same kind — accepted first when the plan is reviewed —, the
+  new term added once the payment is confirmed; the subscription stays as it is until then. A
+  producer's renewal asks for no payment.
+- **A move to it** — a trial that ended to a paid tier, its key kept — is paid first, once, whatever
+  the plan it leaves; from a plan with a recurring price, the subscription at Stripe is then
+  cancelled, what is left of its period not refunded. A move from it to a recurring price goes
+  through a Checkout of a subscription.
+- A lost event is caught by the reconciliation, which reads the Checkout again — of a new term, a
+  renewal or a move.
 - It does not hold the Stripe account: once paid, unlinking the account leaves it running.
 
 **The team pays.** Its billing account at Stripe — one per team and Stripe account — groups the

@@ -68,7 +68,7 @@ request ─────────┤                                          
                  ├── manual ─▶ pending ─▶ accepted ─────────┘             │
                  │                     └▶ rejected                        │
                  └── paid ───▶ pending_payment ─▶ payment confirmed ──▶ active
-                                       active, suspended ─ end date ─▶ expired ─ renewed ─▶ active
+                                       active, suspended ─ end date ─▶ expired ─ renewed, or moved ─▶ active
                                                      (set by a producer, or the term of its plan)
                                                     any open state ──▶ closed
 ```
@@ -81,6 +81,12 @@ what is due every minute. The consumer is told before the end — the days its p
 and a day before an end set by hand —, then when it expires. A paid subscription ends with its
 subscription at the payment provider: it takes no end date — but one paid once for its term has
 none there, and its end date is the producer's.
+
+A subscription with a term is **renewed** for another term, the same keys: early, from its end, no
+day lost; once expired, from the renewal. From the portal, within the window its plan opens and as
+many times as it allows — reviewed by a producer when the plan is, paid first when it is paid —; by a
+producer, at once (**Renew** in the console, `POST …/subscriptions/<id>/renew`,
+`otoroshi-apim subscriptions renew`). See [Renewal](./plans.mdx#renewal).
 
 The approval workflow belongs to the product: Otoroshi carries the plan's validation as a
 label only. At request time the product checks that the plan is published and subscribable, visible
@@ -121,8 +127,10 @@ version. Transferring between different mechanisms (apikey → jwt) is refused: 
 change, so it is a new subscription.
 
 The end date follows the target plan: its term starts again at the move; a plan of no term lifts
-the end the previous term gave, not one a producer set. A plan paid once for its term takes no
-transfer, in or out.
+the end the previous term gave, not one a producer set. An **expired** subscription moves too — a
+trial that ended moves to a paid tier with its key —, and is active again on the target plan. A move
+to a plan paid once for its term is paid first, through a Checkout, even from a paid plan: the
+recurring price at Stripe then stops, what is left of its period not refunded.
 
 ### Consent
 

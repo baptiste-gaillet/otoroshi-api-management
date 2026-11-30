@@ -1,6 +1,7 @@
 // The demo, third part: a workspace whose portal is designed, for the screens of the design, idempotently.
-//  - the workspace "Weather Co" (showcase), an api deployed with its OpenAPI, three plans — one a
-//    trial of 14 days, an application running it
+//  - the workspace "Weather Co" (showcase), an api deployed with its OpenAPI, four plans — a trial of
+//    14 days, an application running it; a season pass of 3 months, renewable from the portal, and a
+//    member of the portal whose pass ends in 20 days
 //  - its portal themed and published (v1): colors, a font, a radius, a logo, links, a home of blocks
 //  - its draft written as templates (Markdoc), not published: seen through a preview link
 const URL = (process.env.APIM_URL || 'http://localhost:9000').replace(/\/$/, '');
@@ -68,6 +69,17 @@ const applied = await call('POST', `${W}/apply?publish=true&deploy=true&comment=
             auth: { kind: 'apikey' },
             rateLimit: { enabled: true, calls: 100, windowMs: 1000 },
             term: { length: 14, unit: 'day', reminders: [3, 1] },
+          },
+          // three months, renewed from the portal from 30 days before the end to 15 days after it
+          {
+            id: 'plan_showcase_season',
+            name: 'Season pass',
+            description: 'A season of forecasts, renewed when it ends.',
+            status: 'published',
+            validation: 'auto',
+            auth: { kind: 'apikey' },
+            rateLimit: { enabled: true, calls: 20, windowMs: 1000 },
+            term: { length: 3, unit: 'month', reminders: [14, 3], renewal: { enabled: true, opensDays: 30, graceDays: 15, max: null } },
           },
         ],
         openapi: { format: 'yaml', content: OPENAPI },
@@ -154,4 +166,22 @@ if (!subs.some((s) => s.application_id === radar.id && s.plan_id === 'plan_showc
   const forecasts = applied.find((r) => r.api.slug === 'forecasts').api;
   await call('POST', `${W}/subscriptions`, { api_id: forecasts.id, plan_id: 'plan_showcase_trial', application_id: radar.id });
   console.log('showcase  Rain radar tries Pro for 14 days');
+}
+
+// a member of the portal whose season pass ends in 20 days: renewable from the portal
+const LEA = { email: 'lea@stormwatch.test', password: 'lea-password' };
+if (!(await call('GET', `${W}/members`)).some((m) => m.email === LEA.email)) {
+  await call('POST', `${W}/members`, { email: LEA.email, name: 'Léa', password: LEA.password, role: 'consumer' });
+  console.log('showcase  lea@stormwatch.test, a member of the portal');
+}
+const lea = await fetch(`${URL}/showcase/front/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(LEA) });
+const cookie = lea.headers.get('set-cookie')?.split(';')[0];
+const front = async (method, path, body) => (await fetch(`${URL}/showcase/front/api${path}`, { method, headers: { cookie, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })).json();
+const storm = (await front('GET', '/applications')).find((a) => a.name === 'Storm watch') || (await front('POST', '/applications', { name: 'Storm watch', description: 'Storm alerts for the coast.' }));
+if (!(await call('GET', `${W}/subscriptions`)).some((s) => s.application_id === storm.id && s.plan_id === 'plan_showcase_season' && ['active', 'expired'].includes(s.status))) {
+  const forecasts = applied.find((r) => r.api.slug === 'forecasts').api;
+  const pass = await front('POST', '/subscriptions', { api_id: forecasts.id, plan_id: 'plan_showcase_season', application_id: storm.id });
+  // as if it had started more than two months ago: its end comes in 20 days
+  await call('POST', `${W}/subscriptions/${pass.id}/ending`, { at: new Date(Date.now() + 20 * 86400000).toISOString() });
+  console.log('showcase  Storm watch holds a season pass that ends in 20 days');
 }

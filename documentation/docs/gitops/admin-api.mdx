@@ -50,7 +50,7 @@ addressed by id or slug.
 | deployment | `GET …/deployments`, `POST …/deploy` (`{"snapshot": …, "dry_run": true}`), `POST …/undeploy`, `GET …/projection`, `POST …/test` |
 | applications | `GET POST …/applications`, `GET PUT DELETE …/applications/<app>` |
 | dictionaries | `GET POST …/dictionaries`, `GET PUT DELETE …/dictionaries/<name or id>`, `POST …/refresh` |
-| subscriptions | `GET POST …/subscriptions`, `GET …/subscriptions/<sub>`, `POST …/{accept,reject,suspend,resume,close,transfer,resync}`, `POST …/transfer/decision`, `POST …/ending` (`{"at": "2027-01-31T00:00:00Z"}`, or `null`), `PUT …/metadata`, `POST …/credentials/<cred>/rotate`, `GET …/usage` (the usage billed) |
+| subscriptions | `GET POST …/subscriptions`, `GET …/subscriptions/<sub>`, `POST …/{accept,reject,suspend,resume,close,transfer,resync}`, `POST …/transfer/decision`, `POST …/ending` (`{"at": "2027-01-31T00:00:00Z"}`, or `null`), `POST …/renew`, `POST …/renewal/decision` (`{"accept": true, "message": "…"}`), the `renewal` of `GET …/subscriptions/<sub>` (its window, its count, the end it would get), `PUT …/metadata`, `POST …/credentials/<cred>/rotate`, `GET …/usage` (the usage billed) |
 | composition | `GET POST …/policy-groups`, `GET PUT DELETE …/policy-groups/<pg>`, `POST …/publish`, `POST …/upgrade` (`{publish, deploy, apis}`: the APIs behind moved to the latest version) · the same for `…/shared-resources` |
 | metadata | `GET PUT …/metadata-fields` |
 | GitOps | `POST …/apply`, `GET …/export`, `POST …/import`, `GET POST …/catalogs`, `GET PUT DELETE …/catalogs/<cat>`, `POST …/preview`, `POST …/sync`, `POST …/adopt` |

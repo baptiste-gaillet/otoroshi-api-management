@@ -72,6 +72,8 @@ The same commands, three ways:
 | `shared-resources list\|upgrade <ws> [<resource>] [--publish] [--deploy]` | the same for the shared resources |
 | `dictionaries list\|get\|set\|refresh\|delete <ws> [<name>]` | the dictionaries of a workspace; `set -f values.json [--description d]` writes a static one |
 | `subscriptions ending <ws> <id> <date\|none>` | the end date of a subscription: past, it expires; `none` renews it |
+| `subscriptions renew <ws> <id>` | another term for a subscription with one, the same keys: from its end, or from now once ended |
+| `subscriptions renewal <ws> <id> accept\|decline [--message m]` | the review of a renewal a consumer asked for |
 | `subscriptions usage <ws> <id>` | the usage billed: the batches of calls sent to the meter of the payment provider |
 | `subscriptions transfer <ws> <id> --plan <plan> [--api <api>]` | to an equivalent plan; a move that waits for the consumer's consent or a payment says so |
 | `applications list <ws>` | the applications, their team and their active subscriptions; their keys, one for every API or one per subscription |

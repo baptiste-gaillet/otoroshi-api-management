@@ -111,6 +111,16 @@ The notes of each release: the section of a version is the body of its GitHub re
   waits for its confirmation; a lost event is caught by the reconciliation. Add
   `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` to the
   events of the Stripe webhook.
+- **Renewing a subscription with a term**: another term, the same keys — early, from its end, no
+  day lost; once expired, from the renewal, its keys working again. From the portal (**Renew**) when
+  its plan says so (**Renewable from the portal**: from how many days before the end, until how many
+  days after it, how many times), reviewed by a producer when the plan is, paid once first when it is
+  paid; by a producer at once, whatever the window (console, `POST …/subscriptions/<id>/renew`,
+  `otoroshi-apim subscriptions renew`). Each renewal kept on the subscription. A migration of the
+  database.
+- **Moving at the end**: an expired subscription moves to another plan and is active again — a
+  trial that ended moves to a paid tier, its key kept. A move to a plan paid once for its term is paid
+  first, whatever the plan it leaves; a recurring price at Stripe then stops.
 
 ### Fixed
 

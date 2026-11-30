@@ -186,6 +186,14 @@ The consumer's applications: their subscriptions with their status, the credenti
 an end date shows it — its term, or a date a producer set —; its team is told before the end and
 when it expires.
 
+A subscription whose plan is renewable shows when it can be renewed, then **Renew**: another term,
+the same keys — from its end when it is renewed early, from the renewal once it has expired
+([renewal](./concepts/plans.mdx#renewal)). Renewed at once, reviewed by a producer, or paid first,
+as its plan says; a renewal waiting can be dropped. An expired subscription can also **change plan**
+— a trial that ended moves to a paid tier, its key kept.
+
+![A subscription that ends soon, renewed from the portal](/img/screens/portal-renewal.png)
+
 An application can call every API with **one API key** — chosen when it is created, or in its
 settings, for the subscriptions made from then on: each subscription shows that key, marked as the
 key of the application, with the quotas of its own plan; a new secret is taken by every API

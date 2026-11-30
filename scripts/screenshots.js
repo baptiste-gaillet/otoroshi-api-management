@@ -18,6 +18,8 @@ const ADMIN = { email: process.env.APIM_ADMIN_EMAIL || 'admin@otoroshi.io', pass
 const CONSUMER = { email: process.env.APIM_PORTAL_EMAIL || 'carol@shop.test', password: process.env.APIM_PORTAL_PASSWORD || 'carol-password' };
 // a viewer of the workspace, made by this script when it is missing: the console of the business
 const VIEWER = { email: process.env.APIM_VIEWER_EMAIL || 'vera@business.test', password: process.env.APIM_VIEWER_PASSWORD || 'vera-password', name: 'Vera, business' };
+// a member of the portal of the showcase whose season pass ends soon (scripts/demo-showcase.js)
+const SEASON = { email: 'lea@stormwatch.test', password: 'lea-password' };
 // a person who asks to join the portal of the showcase (scripts/demo-showcase.js)
 const JOINER = { email: process.env.APIM_JOINER_EMAIL || 'nina@bookworms.test', password: process.env.APIM_JOINER_PASSWORD || 'nina-password' };
 const WS = 'default';
@@ -448,6 +450,20 @@ async function consoleTour(page) {
     await click(page, 'Catalogue & approval', { selector: '[role=tab]' });
     await shot(page, 'console-plan-term', 'Plan editor — a term: its subscriptions expire 14 days after they start, the consumer told before the end', { full: false });
     await page.keyboard.press('Escape');
+    await go(page, `/backoffice/ws/showcase/apis/${forecasts.id}/plans`);
+    await clickNth(page, 'button', 3, 'Edit');
+    await click(page, 'Catalogue & approval', { selector: '[role=tab]' });
+    await page.evaluate(() => [...document.querySelectorAll('.drawer label, .drawer span')].find((e) => e.innerText.trim() === 'Renewable from the portal')?.scrollIntoView({ block: 'center' }));
+    await settle(page, 300);
+    await shot(page, 'console-plan-renewal', 'Plan editor — a term renewable from the portal: from 30 days before its end to 15 days after it', { full: false });
+    await page.keyboard.press('Escape');
+  }
+  const pass = (await api(page, '/backoffice/api/workspaces/showcase/subscriptions')).find?.((s) => s.plan_id === 'plan_showcase_season' && s.status === 'active');
+  if (pass) {
+    await go(page, `/backoffice/ws/showcase/subscriptions?open=${pass.id}`);
+    await page.evaluate(() => [...document.querySelectorAll('.drawer .label')].find((e) => e.innerText.trim() === 'Renewal')?.scrollIntoView({ block: 'center' }));
+    await settle(page, 300);
+    await shot(page, 'console-subscription-renewal', 'A subscription renewable from the portal — its window, and a renewal by a producer at once', { full: false });
   }
   const trial = (await api(page, '/backoffice/api/workspaces/showcase/subscriptions')).find?.((s) => s.plan_id === 'plan_showcase_trial');
   if (trial) {
@@ -575,6 +591,14 @@ async function portalTour(page) {
   await shot(page, 'portal-join-waiting', 'Portal — a request waiting: signed in, the public APIs only, told where one stands', { full: false });
   await go(page, '/showcase/join');
   await shot(page, 'portal-join-pending', 'Portal — the request to join, its answers, waiting for an administrator', { full: false });
+  await api(page, '/showcase/front/api/auth/logout', 'POST', {});
+  // a season pass that ends soon: renewed from the portal, the same keys
+  await api(page, '/showcase/front/api/auth/login', 'POST', SEASON);
+  const storm = (await api(page, '/showcase/front/api/applications')).find?.((a) => a.name === 'Storm watch');
+  if (storm) {
+    await go(page, `/showcase/apps/${storm.id}`);
+    await shot(page, 'portal-renewal', 'Portal — a subscription that ends soon, renewed from the portal for another term, the same keys', { full: false });
+  }
   await api(page, '/showcase/front/api/auth/logout', 'POST', {});
 
   await api(page, `${P}/front/api/auth/login`, 'POST', CONSUMER);
