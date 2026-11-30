@@ -3,6 +3,12 @@
 The notes of each release: the section of a version is the body of its GitHub release
 (`.github/workflows/release.yaml`).
 
+## Unreleased
+
+- **The Helm chart**: `podAnnotations`, annotations on the pods of the product and of its controller,
+  beside the checksums the chart sets, which they cannot override (#5); the values say how the keys
+  of an existing Secret are named — `otoroshiClientId` is the key `otoroshi-client-id` (#6).
+
 ## 0.2.0 — beta
 
 Plans with a term, paid once and renewed from the portal; usage reports and a viewer role for the

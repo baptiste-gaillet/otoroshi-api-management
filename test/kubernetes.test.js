@@ -171,6 +171,11 @@ describe('the manifests', () => {
       expect(d.spec.template.metadata.annotations['checksum/config']).toBeTruthy();
       expect(d.spec.template.metadata.annotations['checksum/secret']).toBeTruthy();
     }
+    // left empty in a values file, podAnnotations is null: the checksums alone
+    const empty = helm('template', 'apim', 'otoroshi-api-management', '-n', 'apim', '--set', 'secrets.existingSecret=apim-secrets', '--set', 'podAnnotations=null');
+    for (const d of YAML.parseAllDocuments(empty).map((d) => d.toJSON()).filter((d) => d?.kind === 'Deployment')) {
+      expect(Object.keys(d.spec.template.metadata.annotations).sort()).toEqual(['checksum/config', 'checksum/secret']);
+    }
     const reserved = Bun.spawnSync(['docker', 'run', '--rm', '-v', `${join(import.meta.dir, '..', 'deploy/helm')}:/charts`, '-w', '/charts', HELM, 'template', 'apim', 'otoroshi-api-management', '--set', 'secrets.existingSecret=apim-secrets', '--set-string', 'podAnnotations.checksum/config=override'], { stderr: 'pipe' });
     expect(reserved.exitCode).not.toBe(0);
     expect(reserved.stderr.toString()).toContain('podAnnotations cannot override the reserved annotation checksum/config');

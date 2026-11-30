@@ -325,8 +325,10 @@ labels are the ones yours select.
 | `securityContext` | no privilege escalation, every capability dropped | the containers of both |
 | `nodeSelector`, `tolerations`, `affinity` | none | both deployments |
 
-Scrape annotations alone do not configure access to metrics: the scraper must use `/api/metrics`
-and authenticate with the metrics token, as described in [Monitoring](./monitoring.mdx#who-reads-them).
+Annotations alone do not open the metrics: the scrape job that follows them has to read
+`/api/metrics` on port 9000 and send the metrics token (`secrets.metricsToken`), as described in
+[Monitoring](./monitoring.mdx#who-reads-them). With the Prometheus operator, `metrics.podMonitor`
+does it all ([the metrics](#the-metrics)).
 
 The pods mount no service account token but the controller's, and get none of the variables
 Kubernetes adds for each service of the namespace (`enableServiceLinks: false`). The readiness probe

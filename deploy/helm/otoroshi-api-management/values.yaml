@@ -47,9 +47,8 @@ config:
   # any other variable that is not secret, in the ConfigMap: { APIM_EMAIL_TRANSPORT: smtp }
   extraEnv: {}
 
-# the secrets: an existing Secret (with the keys below), or the values here
-# helm values use camelCase; secret keys use kebab-case.
-# example: otoroshiClientId (helm) -> otoroshi-client-id (kubernetes secret)
+# the secrets: an existing Secret, or the values here. The keys of the Secret are the names below in
+# kebab-case: otoroshiClientId is the key otoroshi-client-id
 secrets:
   existingSecret: ""
   databaseUrl: ""
@@ -107,9 +106,9 @@ resources:
   requests: { cpu: 100m, memory: 256Mi }
   limits: { memory: 1Gi }
 
-# annotations on both the product and controller pods
+# annotations on the pods of the product and of the controller, beside the checksums the chart sets
+# (checksum/config and checksum/secret, which they cannot override): { prometheus.io/scrape: "true" }
 podAnnotations: {}
-  # prometheus.io/scrape: "true"
 
 # the user of the image (apim, uid 10001): its home, the working directory, is its own
 podSecurityContext:

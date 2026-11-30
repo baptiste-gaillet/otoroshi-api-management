@@ -48,13 +48,15 @@ checksum/secret: {{ include (print .Template.BasePath "/secret.yaml") . | sha256
 {{- end -}}
 
 {{- define "apim.podAnnotations" -}}
+{{- /* podAnnotations left empty in a values file is null */ -}}
+{{- $annotations := .Values.podAnnotations | default dict }}
 {{- range $key := list "checksum/config" "checksum/secret" }}
-{{- if hasKey $.Values.podAnnotations $key }}
+{{- if hasKey $annotations $key }}
 {{- fail (printf "podAnnotations cannot override the reserved annotation %s" $key) }}
 {{- end }}
 {{- end }}
 {{- include "apim.checksums" . }}
-{{- with .Values.podAnnotations }}
+{{- with $annotations }}
 {{ toYaml . }}
 {{- end }}
 {{- end -}}
