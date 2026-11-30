@@ -22,6 +22,12 @@ The notes of each release: the section of a version is the body of its GitHub re
   belongs to a team of the portal, one made in the console to a team of the console; a team takes the
   people of its side, and adding a person to a team no longer makes them a user of the portal
   (`GET …/teams?side=console|portal`). A migration of the database sorts the teams made before.
+- **The domains of the APIs of a workspace** (**Workspace settings › General**, `api_domains`): a
+  domain, or `*.example.com` for any domain under it. A new API takes a domain under the first, or one
+  of them — another is refused, whatever the way it comes (console, admin API, command line, remote
+  catalog, Kubernetes) —; a draft does not move to another domain; an API made before on another
+  domain is not published until its domain changes. None: any domain, as before. A migration of the
+  database. `otoroshi-apim workspaces domains <ws>` prints or sets them.
 - **The Helm chart**: `podAnnotations`, annotations on the pods of the product and of its controller,
   beside the checksums the chart sets, which they cannot override (#5); the values say how the keys
   of an existing Secret are named — `otoroshiClientId` is the key `otoroshi-client-id` (#6).

@@ -7,6 +7,7 @@ import { config } from '../config.js';
 import { badRequest, conflict, forbidden, notFound, unauthorized } from '../http/router.js';
 import { audit } from './audit.js';
 import { normalizeCategories } from './discovery.js';
+import { normalizeDomainPatterns } from './model.js';
 import { enqueue } from './tasks.js';
 import { policy as ingestPolicy } from './ingest-policy.js';
 
@@ -212,8 +213,14 @@ export async function updateWorkspace(ctx, ws, patch) {
   // sealed at rest
   if (portal?.oidc?.clientSecret) portal.oidc = { ...portal.oidc, clientSecret: seal(portal.oidc.clientSecret) };
   const metadata = patch.metadata ?? ws.metadata;
+  let apiDomains = ws.api_domains || [];
+  if (patch.api_domains !== undefined) {
+    const { domains, invalid } = normalizeDomainPatterns(patch.api_domains);
+    if (invalid.length) throw badRequest(`not a domain: ${invalid.join(', ')} — a domain (api.example.com), or *. and a domain for any domain under it (*.example.com)`);
+    apiDomains = domains;
+  }
   const rows = await db`update workspaces set name = ${name}, description = ${description}, portal = ${portal},
-    metadata = ${metadata}, updated_at = now() where id = ${ws.id} returning *`;
+    metadata = ${metadata}, api_domains = ${apiDomains}, updated_at = now() where id = ${ws.id} returning *`;
   await audit(ctx, { action: 'workspace.update', workspaceId: ws.id, entityKind: 'workspace', entityId: ws.id, summary: `workspace ${name} updated` });
   return rows[0];
 }

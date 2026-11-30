@@ -823,6 +823,14 @@ update teams t set side = 'portal'
          and not exists (select 1 from apis a where a.team_id = t.id));
 `,
   },
+  {
+    version: '0028_workspace_api_domains',
+    sql: `
+-- the domains the APIs of a workspace may be served on: api.example.com, or *.example.com for any
+-- domain under it; none, any domain
+alter table workspaces add column api_domains jsonb not null default '[]';
+`,
+  },
 ];
 
 export const analyticsMigrations = [

@@ -2349,5 +2349,12 @@
   "The teams of the users of the portal: the personal team of each one, which holds their own applications, and the teams they make there to share applications. The teams of the console are in {0}.": "Les équipes des utilisateurs du portail : l’équipe personnelle de chacun, qui porte ses propres applications, et les équipes qu’ils y créent pour partager des applications. Les équipes de la console sont dans {0}.",
   "Workspace settings › Teams": "Réglages du workspace › Équipes",
   "No team of the portal yet": "Aucune équipe du portail pour l’instant",
-  "{0} application(s)": "{0} application(s)"
+  "{0} application(s)": "{0} application(s)",
+  "the hostname the gateway serves this api on — one of the domains of the workspace: {0}": "le nom d’hôte sur lequel la passerelle sert cette api — un des domaines du workspace : {0}",
+  "not a domain of the workspace ({0}): the draft cannot be published": "pas un domaine du workspace ({0}) : le brouillon ne peut pas être publié",
+  "not a domain of the workspace: {0}": "pas un domaine du workspace : {0}",
+  "one of the domains of the workspace: {0}": "un des domaines du workspace : {0}",
+  "Domains of its APIs": "Domaines de ses API",
+  "the domains its APIs may be served on: api.example.com, or *.example.com for any domain under it. None: any domain. A new API takes a domain under the first; an API on another domain is not published until its domain changes.": "les domaines sur lesquels ses API peuvent être servies : api.example.com, ou *.example.com pour tout domaine en dessous. Aucun : n’importe quel domaine. Une nouvelle API prend un domaine sous le premier ; une API sur un autre domaine n’est plus publiée tant que son domaine ne change pas.",
+  "api.example.com, *.example.com": "api.example.com, *.example.com"
 }

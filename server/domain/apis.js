@@ -8,7 +8,7 @@ import { badRequest, conflict, forbidden, notFound } from '../http/router.js';
 import { audit } from './audit.js';
 import { notifySubscribers } from './notifications.js';
 import { diff } from './diff.js';
-import { defaultDraft, defaultPlan, normalizeDraft, SERVED_STATUSES, validateDraft, VISIBILITIES } from './model.js';
+import { defaultDraft, defaultPlan, domainAllowed, normalizeDraft, SERVED_STATUSES, suggestDomain, validateDraft, VISIBILITIES } from './model.js';
 import { isTeamMember, requireConsoleTeam } from './identity.js';
 import { resolveGroups } from './policyGroups.js';
 import { resolveResources } from './resources.js';
@@ -59,6 +59,18 @@ export async function requireManageApi(ctx, api) {
   if (!(await canManageApi(ctx, api))) throw forbidden('you cannot manage this api');
 }
 
+// the domains the APIs of a workspace may be served on (Workspace settings › General); none, any
+async function apiDomainsOf(workspaceId) {
+  return (await db`select api_domains from workspaces where id = ${workspaceId}`)[0]?.api_domains || [];
+}
+
+const notAllowed = (domain, patterns) => `${domain} is not a domain of this workspace: its APIs are served on ${patterns.join(', ')}`;
+
+async function requireAllowedDomain(workspaceId, domain) {
+  const patterns = await apiDomainsOf(workspaceId);
+  if (!domainAllowed(patterns, domain)) throw badRequest(notAllowed(domain, patterns), { path: 'entrypoint.domain', allowed: patterns });
+}
+
 export async function createApi(ctx, workspaceId, input) {
   const name = (input.name || '').trim();
   if (!name) throw badRequest('name is required');
@@ -70,10 +82,11 @@ export async function createApi(ctx, workspaceId, input) {
   const draft = normalizeDraft(
     input.draft ||
       defaultDraft({
-        domain: input.domain || `${slug}.oto.tools`,
+        domain: input.domain || suggestDomain(await apiDomainsOf(workspaceId), slug),
         contextPath: input.contextPath ?? `/`,
       })
   );
+  await requireAllowedDomain(workspaceId, draft.entrypoint.domain);
   if (!input.draft && input.withDefaultPlan !== false) {
     draft.plans.push(defaultPlan({ name: 'Default', status: 'published', auth: { kind: 'apikey' } }));
   }
@@ -112,6 +125,8 @@ export async function updateApi(ctx, api, patch) {
   if (patch.team_id && patch.team_id !== api.team_id) await requireConsoleTeam(api.workspace_id, patch.team_id);
   if (patch.metadata !== undefined) next.metadata = await checkValues(api.workspace_id, 'api', patch.metadata);
   if (patch.draft) next.draft = normalizeDraft(patch.draft);
+  // a domain changed is one of the workspace's; the one it had before the list was set is kept as is
+  if (patch.draft && next.draft.entrypoint.domain !== normalizeDraft(api.draft).entrypoint.domain) await requireAllowedDomain(api.workspace_id, next.draft.entrypoint.domain);
   const rows = await db`update apis set name = ${next.name}, description = ${next.description}, tags = ${next.tags},
       visibility = ${next.visibility}, acl = ${next.acl}, team_id = ${next.team_id}, metadata = ${next.metadata},
       draft = ${next.draft}, draft_updated_at = now(), draft_updated_by = ${ctx.user?.id || null}, updated_at = now()
@@ -240,6 +255,10 @@ export async function composeDraft(api, { strict = false } = {}) {
 // plan ids it shares with the other apis of the installation
 export async function validateWithMetadata(workspaceId, draft, { apiId = null } = {}) {
   const v = validateDraft(draft);
+  // served on a domain of the workspace, or not published
+  const patterns = await apiDomainsOf(workspaceId);
+  const domain = normalizeDraft(draft).entrypoint.domain;
+  if (domain && !domainAllowed(patterns, domain)) v.errors.push({ path: 'entrypoint.domain', message: notAllowed(domain, patterns) });
   const fields = await listFields(workspaceId, 'plan');
   for (const p of normalizeDraft(draft).plans) {
     const { errors } = validateValues(fields, p.metadata);

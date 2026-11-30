@@ -13,7 +13,8 @@ description: The draft you edit, the immutable snapshots you publish, the deploy
 
 An API is the published, documented, subscribable unit. It carries:
 
-- an **entrypoint**: a domain and a context path (`books.oto.tools` + `/v1`);
+- an **entrypoint**: a domain and a context path (`books.oto.tools` + `/v1`) — a domain of its
+  workspace, when the workspace names them ([the domains of a workspace](./workspaces-teams-users.mdx#the-domains-of-its-apis));
 - **backends**: targets (host, port, TLS, weight), root path, load balancing, timeouts, retries;
 - **resources**: an endpoint or a group of endpoints (path, methods, exact or prefix match, strip
   path), each pointing at a backend and a policy flow — projected as the routes of the Otoroshi `Api`;

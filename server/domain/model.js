@@ -291,6 +291,40 @@ export function defaultDraft({ domain, contextPath } = {}) {
 }
 
 const asArray = (v) => (Array.isArray(v) ? v : []);
+
+// ---------------------------------------------------------------- the domains of a workspace
+
+// the domains the APIs of a workspace may be served on: `api.example.com`, or `*.example.com` for any
+// domain under example.com (not example.com itself); none, any domain
+const LABEL = '[a-z0-9]([a-z0-9-]*[a-z0-9])?';
+const DOMAIN_PATTERN = new RegExp(`^(\\*\\.)?(${LABEL}\\.)*${LABEL}$`);
+const bareDomain = (d) => String(d ?? '').trim().toLowerCase().replace(/\.$/, '');
+
+// the patterns as written, lowercased, once each; the ones that are not a domain, apart
+export function normalizeDomainPatterns(list) {
+  const domains = [];
+  const invalid = [];
+  for (const raw of asArray(list)) {
+    const d = bareDomain(raw);
+    if (!d) continue;
+    if (!DOMAIN_PATTERN.test(d)) invalid.push(String(raw));
+    else if (!domains.includes(d)) domains.push(d);
+  }
+  return { domains, invalid };
+}
+
+export function domainAllowed(patterns, domain) {
+  if (!asArray(patterns).length) return true;
+  const d = bareDomain(domain);
+  return patterns.some((p) => (p.startsWith('*.') ? d.endsWith(p.slice(1)) && d.length > p.length - 1 : d === p));
+}
+
+// a domain for a new API of that slug: under the first pattern of the workspace, else under oto.tools
+export function suggestDomain(patterns, slug) {
+  const p = asArray(patterns)[0];
+  if (!p) return `${slug}.oto.tools`;
+  return p.startsWith('*.') ? `${slug}${p.slice(1)}` : p;
+}
 // what an element adopted from the gateway keeps of it (otoroshi/kept.js)
 const keptOn = (x) => (asArray(x.kept).length ? { kept: x.kept } : {});
 

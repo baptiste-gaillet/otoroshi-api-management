@@ -12,6 +12,7 @@ import { PluginForm, formFields } from './PluginForm.jsx';
 import { ListToolbar, Pager, useLocalPaging } from '../../../shared/lists.jsx';
 import { tr, Tr } from '../../../shared/i18n.jsx';
 import { KeptFromGateway } from './Kept.jsx';
+import { domainAllowed } from '../../../shared/domains.js';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const rid = (p) => `${p}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
@@ -237,6 +238,8 @@ function ResourceModal({ value, draft, onSave, onClose }) {
 }
 
 export function ResourcesTab({ draft, setDraft, readOnly }) {
+  const { ws } = useWs();
+  const domains = ws.api_domains || [];
   const [editing, setEditing] = useState(null);
   const page = useLocalPaging(draft.resources, { prefix: 'res', size: 25, text: (r) => resourceText(r, draft) });
   const save = (r) => {
@@ -250,7 +253,11 @@ export function ResourcesTab({ draft, setDraft, readOnly }) {
           <h3 className="grow">{tr('Entrypoint')}</h3>
         </div>
         <div className="card-body grid-2">
-          <Field label={tr('Domain')} hint={tr('the hostname the gateway serves this api on')}>
+          <Field
+            label={tr('Domain')}
+            hint={domains.length ? tr('the hostname the gateway serves this api on — one of the domains of the workspace: {0}', [domains.join(', ')]) : tr('the hostname the gateway serves this api on')}
+            error={!domainAllowed(domains, draft.entrypoint.domain) ? tr('not a domain of the workspace ({0}): the draft cannot be published', [domains.join(', ')]) : null}
+          >
             <Input value={draft.entrypoint.domain} disabled={readOnly} onChange={(v) => setDraft((d) => ({ ...d, entrypoint: { ...d.entrypoint, domain: v } }))} mono />
           </Field>
           <Field label={tr('Context path')} hint={tr('prefix of every resource')}>

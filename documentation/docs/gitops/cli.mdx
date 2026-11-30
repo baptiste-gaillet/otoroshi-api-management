@@ -47,6 +47,7 @@ The same commands, three ways:
 | `reports usage <ws> [--period p \| --from d --to d] [--by g] [--split s] [--compare] [-o xlsx\|csv --out file]` | a [usage report](../reports.mdx): a table, json, yaml, or a spreadsheet or CSV written to a file |
 | `gateway setup [--only key,exporter,console,portals,tls] [--dry-run] [--admin-client-id id --admin-client-secret s] [--product-url u] [--exporter-url u] [--console-host h] [--console-auth-module id] [--portal-host h] [--client-auth Want\|Need] [--rotate-key]` | the [setup of the gateway](../gateway/setup.mdx), through the admin API |
 | `workspaces list` | |
+| `workspaces domains <ws> [<domain>… \| --none]` | [the domains its APIs may be served on](../concepts/workspaces-teams-users.mdx#the-domains-of-its-apis) — `api.example.com`, `*.example.com`: printed, set, or none (any domain) |
 | `members list <ws> [--console\|--portal] [--q text]` | the people of a workspace, their roles and their metadata: the members of its console (admin, producer, viewer), the users of its portal |
 | `members requests <ws> [--status pending\|accepted\|rejected\|all] [--q text]` | the people who ask to [join the portal](../developer-portal.mdx#joining-the-portal) — the ones waiting by default |
 | `members show <ws> <request\|email>` | a request: the answers, the motivation, the earlier requests of the person |

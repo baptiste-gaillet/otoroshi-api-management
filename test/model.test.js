@@ -1,6 +1,6 @@
 // Unit tests of the model and the projection — no database, no gateway.
 import { describe, expect, test } from 'bun:test';
-import { normalizeDraft, validateDraft, resolutionOrder, plansAreEquivalent, defaultPlan, termEnd, termOf, termMs } from '../server/domain/model.js';
+import { normalizeDraft, validateDraft, resolutionOrder, plansAreEquivalent, defaultPlan, termEnd, termOf, termMs, normalizeDomainPatterns, domainAllowed, suggestDomain } from '../server/domain/model.js';
 import { degradationCodes, remindersFor, startDates } from '../server/domain/subscriptions.js';
 import { buildOtoroshiApi, derivedEntities, buildOtoroshiSubscription, restrictionsFor, restrictionPath, rateLimitingFor, comparableApi, THREAT_PRESET, threatFromPreset, threatPresetConfig } from '../server/otoroshi/projection.js';
 import { diff } from '../server/domain/diff.js';
@@ -346,3 +346,31 @@ describe('shared resources', () => {
   });
 });
 
+
+describe('the domains of a workspace', () => {
+  test('a domain, or *. and a domain; lowercase, once each; the others apart', () => {
+    expect(normalizeDomainPatterns(['*.Example.com', 'api.partner.io.', ' *.example.com ', '', 'not a domain', 'a*.b.com', '-x.com'])).toEqual({
+      domains: ['*.example.com', 'api.partner.io'],
+      invalid: ['not a domain', 'a*.b.com', '-x.com'],
+    });
+  });
+
+  test('a domain is one of them, or under a wildcard — not the wildcard’s own domain', () => {
+    const patterns = ['*.example.com', 'api.partner.io'];
+    expect(domainAllowed([], 'anything.test')).toBe(true);
+    expect(domainAllowed(patterns, 'api.partner.io')).toBe(true);
+    expect(domainAllowed(patterns, 'API.Partner.io.')).toBe(true);
+    expect(domainAllowed(patterns, 'tides.example.com')).toBe(true);
+    expect(domainAllowed(patterns, 'a.b.example.com')).toBe(true);
+    expect(domainAllowed(patterns, 'example.com')).toBe(false);
+    expect(domainAllowed(patterns, 'xexample.com')).toBe(false);
+    expect(domainAllowed(patterns, 'v2.api.partner.io')).toBe(false);
+    expect(domainAllowed(patterns, 'api.partner.io.evil.com')).toBe(false);
+  });
+
+  test('a new API under the first', () => {
+    expect(suggestDomain([], 'tides')).toBe('tides.oto.tools');
+    expect(suggestDomain(['*.example.com'], 'tides')).toBe('tides.example.com');
+    expect(suggestDomain(['api.partner.io', '*.example.com'], 'tides')).toBe('api.partner.io');
+  });
+});

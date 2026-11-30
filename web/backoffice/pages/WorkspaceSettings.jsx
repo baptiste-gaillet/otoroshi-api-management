@@ -29,7 +29,7 @@ function ReadOnly({ when, children }) {
 function General() {
   const { wapi, ws, session, isAdmin } = useWs();
   const toast = useToast();
-  const [f, setF] = useState({ name: ws.name, description: ws.description });
+  const [f, setF] = useState({ name: ws.name, description: ws.description, api_domains: ws.api_domains || [] });
   return (
     <ReadOnly when={!isAdmin}>
     <div className="card">
@@ -42,6 +42,12 @@ function General() {
         </Setting>
         <Setting label={tr('Description')}>
           <TextArea value={f.description} onChange={(v) => setF({ ...f, description: v })} rows={2} />
+        </Setting>
+        <Setting
+          label={tr('Domains of its APIs')}
+          help={tr('the domains its APIs may be served on: api.example.com, or *.example.com for any domain under it. None: any domain. A new API takes a domain under the first; an API on another domain is not published until its domain changes.')}
+        >
+          <TagsInput value={f.api_domains} onChange={(v) => setF({ ...f, api_domains: v })} placeholder={tr('api.example.com, *.example.com')} />
         </Setting>
         <div className="row mt-16">
           <button

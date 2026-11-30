@@ -20,6 +20,20 @@ location of the gateway. Tenancy lives in the product.
 - On the **portal**, it is read from the URL — never from a session, because an anonymous visitor
   has none and an API URL must mean the same thing to everyone.
 
+### The domains of its APIs
+
+A workspace may name the domains its APIs are served on — **Workspace settings › General › Domains
+of its APIs**, `PUT /api/workspaces/<ws>` with `{"api_domains": [...]}` —: a domain
+(`api.partner.io`), or `*.` and a domain for any domain under it (`*.example.com`: `tides.example.com`,
+`a.b.example.com`, not `example.com` itself). None, the default: any domain.
+
+- **A new API** takes a domain under the first — `tides.example.com` for *Tides* —, or one of them;
+  another is refused, from the console, the admin API, the command line, a remote catalog or
+  Kubernetes alike.
+- **A draft** does not move to another domain.
+- **An API made before** on another domain is still edited, and is not published until its domain
+  changes: its draft shows the error. What is deployed keeps being served.
+
 ## Accounts, members and users
 
 An **account** is a person of the installation: **global**, one per person, with memberships in

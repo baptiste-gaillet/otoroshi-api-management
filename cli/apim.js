@@ -48,6 +48,9 @@ Commands:
   gateway setup                        what the product needs on the gateway, created or repaired:
 ${SETUP_HELP}
   workspaces list
+  workspaces domains <ws> [<domain>… | --none]
+                                       the domains its APIs may be served on (api.example.com, *.example.com):
+                                       printed, set, or none (any domain)
   members list <ws> [--console|--portal] [--q text]
                                        the people of a workspace, their roles and their metadata: the members
                                        of its console (admin, producer, viewer), the users of its portal
@@ -336,8 +339,15 @@ async function main() {
       if (failed(report)) process.exit(1);
       return;
     }
-    case 'workspaces':
-      return print(await call('GET', '/workspaces'), [['slug', 'slug'], ['name', 'name'], ['id', 'id']]);
+    case 'workspaces': {
+      if (sub === 'domains') {
+        const given = args.slice(3);
+        const r = given.length || flags.none ? await call('PUT', ws(a1), { api_domains: flags.none ? [] : given }) : await call('GET', ws(a1));
+        if (OUTPUT !== 'table') return print({ api_domains: r.api_domains });
+        return console.log(r.api_domains?.length ? r.api_domains.join('\n') : 'any domain');
+      }
+      return print(await call('GET', '/workspaces'), [['slug', 'slug'], ['name', 'name'], ['api_domains', (w) => (w.api_domains || []).join(' ')], ['id', 'id']]);
+    }
     case 'members': {
       const answers = (x) => Object.entries(x.answers || x.metadata || {}).map(([k, v]) => `${k}=${v}`).join(' ');
       if (sub === 'list' || !sub) {

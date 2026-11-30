@@ -8,6 +8,7 @@ import { ListToolbar, Pager, useLocalPaging, usePaging } from '../../shared/list
 import { ApisTabs } from './PolicyGroups.jsx';
 import { PromoteModal } from './Promote.jsx';
 import { tr, Tr } from '../../shared/i18n.jsx';
+import { domainAllowed, suggestDomain } from '../../shared/domains.js';
 
 export function deploymentLabel(a) {
   const d = a.deployment;
@@ -19,12 +20,15 @@ export function deploymentLabel(a) {
 }
 
 function CreateApiModal({ onClose, onCreated }) {
-  const { wapi, slug } = useWs();
+  const { wapi, slug, ws } = useWs();
   const toast = useToast();
   const teams = useLoad(() => wapi.get('/teams?side=console'), [slug]);
   const [form, setForm] = useState({ name: '', version: '1.0.0', description: '', team_id: '', domain: '', contextPath: '/', tags: [] });
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
-  const suggestedDomain = `${(form.name || 'my-api').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.oto.tools`;
+  // the domains of the workspace, when it names them: the suggestion under the first, another refused
+  const domains = ws.api_domains || [];
+  const suggestedDomain = suggestDomain(domains, (form.name || 'my-api').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
+  const domainError = form.domain && !domainAllowed(domains, form.domain) ? tr('not a domain of the workspace: {0}', [domains.join(', ')]) : null;
   const submit = async () => {
     try {
       const created = await wapi.post('/apis', { ...form, domain: form.domain || suggestedDomain, team_id: form.team_id || teams.data?.[0]?.id });
@@ -67,7 +71,7 @@ function CreateApiModal({ onClose, onCreated }) {
         <Select value={form.team_id || teams.data?.[0]?.id || ''} onChange={set('team_id')} options={(teams.data || []).map((t) => ({ value: t.id, label: t.name }))} />
       </Field>
       <div className="grid-2">
-        <Field label={tr('Domain')} hint={tr('where the gateway exposes the api')}>
+        <Field label={tr('Domain')} hint={domains.length ? tr('one of the domains of the workspace: {0}', [domains.join(', ')]) : tr('where the gateway exposes the api')} error={domainError}>
           <Input value={form.domain} onChange={set('domain')} placeholder={suggestedDomain} />
         </Field>
         <Field label={tr('Context path')}>
