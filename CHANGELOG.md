@@ -3,69 +3,46 @@
 The notes of each release: the section of a version is the body of its GitHub release
 (`.github/workflows/release.yaml`).
 
-## Unreleased
+## 0.2.0 — beta
 
-- **Pages instead of windows**: a webhook has a page of its own, reached from its list — its secret,
-  a test, its deliveries; **Edit** turns the page into its form; a new webhook leads to it, its secret
-  shown once.
-  An announcement of an API too, in the console: on its page, written in Markdown — Edit, Preview —
-  (`GET …/announcements/<id>`, `otoroshi-apim announcements show`).
-  A snapshot of an API, at `…/deployment/snapshots/<n>`: exported, deployed or rolled back to from
-  there.
-  A version of the design of a portal, at `…/portal/versions/<n>`, restored into the draft from there.
-  A team, at `…/settings/teams/<id>`: its members, owners or members, and the APIs and applications
-  it owns.
-  A remote catalog, at `…/settings/catalogs/<id>`: its settings, its last sync, the APIs it manages,
-  a sync previewed then run.
-  An audit exporter, at `/settings/audit/exporters/<id>`: its settings, what it delivered, how far
-  behind it is, its last error.
+Plans with a term, paid once and renewed from the portal; usage reports and a viewer role for the
+business; the members of a portal approved on their way in; messages, webhooks, email and
+announcements; the metrics of the product, and an installation on Kubernetes step by step.
 
-- **The page of an API on two levels of tabs**: its groups — Overview, Design, Documentation, Portal,
-  Subscriptions, Operate, Settings —, then the pages of the group shown; no scroll whatever the screen.
+### What it needs
 
-- **Messages.** A person of a portal writes to the workspace — **Messages**, **Ask a question** on an
-  API, **Ask about it** on a subscription —, the subject routing the conversation to the team that
-  answers (the administrators otherwise), answered from **Messages** in the console or with
-  `otoroshi-apim messages`; each side told, by email too when the workspace sends it.
+- **[Otoroshi 18.1](https://github.com/MAIF/otoroshi/releases/tag/v18.1.0)** or later and an admin
+  key with every right, as for 0.1.1.
+- **PostgreSQL 14** or later, two databases.
+- Its extensions, optional: the **Threat Protection Suite 1.1.0** and the **LLM extension 0.0.91**
+  or later.
+- Optional too: an email transport — SMTP, Mailgun, Mailjet or SendGrid — to send the notifications
+  by email, and a Prometheus to scrape the metrics of the product.
 
-- **Webhooks.** The events of a workspace — what its audit trail records — sent to the endpoints its
-  administrators declare, each one taking the types it names (**Workspace settings › Webhooks**, the
-  admin API, `otoroshi-apim webhooks`): signed as Standard Webhooks, tried again at 5 s, 5 min, 30 min,
-  2 h, 5 h, 10 h and 10 h, then kept 30 days and replayed by hand, the administrators told; an endpoint
-  answering 410 or failing for five days turned off; private networks refused unless allowed.
+### What changes
 
-- **Email.** The notifications of a workspace sent by email, once its administrators turn it on —
-  to the people of its portal, to its producers, kind by kind (**Workspace settings › Email**) —,
-  through the transport of the installation: SMTP, Mailgun, Mailjet or SendGrid (**Global settings ›
-  Email**, or `APIM_EMAIL_*`), with a test email and the list of the emails sent.
-
-- **Announcements of an API**, like a blog: posts on its page in the portal, for all its versions,
-  its subscribers told in their notifications (console, admin API, `otoroshi-apim announcements`).
-  A version deprecated or archived is told to its subscribers too.
-
-- **The usage in finer grain.** On the portal, the usage of one key — a filter of the analytics and
-  the request log, and **Usage of this key** on each subscription —, and its history set per portal
-  (**Developer portal › Settings › Usage history**: 90 days by default, up to the retention of the
-  rollups). In the console, the dashboards and the request log filtered by an endpoint of the API —
-  a method and a templated path —, from the calls and from the rollups.
-
-- **Install on Kubernetes**, a page of the documentation of its own: an installation with Helm step
-  by step — the secrets, the values, the setup of the gateway —, every value of the chart, recipes
-  (a test cluster, portals by hostname, exposing only what browsers need, roles split between
-  releases, paid plans, single sign-on and email), upgrades, rotations, uninstalling,
-  troubleshooting, and the Kustomize overlays.
-- **The Helm chart**: `secrets.extraEnv`, the secret variables that have no value of their own —
-  Stripe, OIDC, SMTP… —, in a Secret of the chart; `extraEnvFrom`, a Secret or a ConfigMap made
-  elsewhere (an external-secrets operator, a vault); the pods restart when a Secret the chart makes
-  changes; the controller takes the scheduling values too.
-
-- **Monitoring**: the metrics of the product itself for those who operate it, `GET /api/metrics` in
-  the text format of Prometheus (`otoroshi-apim metrics`) — its databases and its gateway, the
-  projection queue and the age of what waits, the deployments, the drift, the ingestion and its
-  rollups, the background workers, the requests, the webhooks, emails, audit exports, catalogs and
-  payments. `APIM_METRICS_TOKEN` opens them and nothing else, on every instance whatever its roles,
-  and while the database is down. With 28 alerts and a Grafana dashboard, and in the Helm chart
-  `metrics.podMonitor`, `metrics.rules`, `metrics.dashboard` and `secrets.metricsToken`.
+- **Plans with a term** (**Plan › Catalogue & approval › Term**, off by default): 15 days, 3 months,
+  a year — the subscriptions of the plan end that long after they start (at once, on acceptance, once
+  paid), then expire, their keys disabled on the gateway and kept, whatever the kind of the plan. The
+  term is frozen on each subscription when it is asked for; the consumer is told the days before the
+  end the plan names (7 and 1 by default), in the portal and by email, then when it expires. The
+  portal shows the term on the plan and the end on the subscription. A shorter term, or a term where
+  there was none, is a change of contract on a transfer.
+- **A paid plan with a term is paid once for it**: a Checkout in payment mode at the price of the
+  whole term (or a one-time price at Stripe), with its invoice, Stripe renewing nothing; a bank debit
+  waits for its confirmation; a lost event is caught by the reconciliation. Add
+  `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` to the
+  events of the Stripe webhook.
+- **Renewing a subscription with a term**: another term, the same keys — early, from its end, no
+  day lost; once expired, from the renewal, its keys working again. From the portal (**Renew**) when
+  its plan says so (**Renewable from the portal**: from how many days before the end, until how many
+  days after it, how many times), reviewed by a producer when the plan is, paid once first when it is
+  paid; by a producer at once, whatever the window (console, `POST …/subscriptions/<id>/renew`,
+  `otoroshi-apim subscriptions renew`). Each renewal kept on the subscription. A migration of the
+  database.
+- **Moving at the end**: an expired subscription moves to another plan and is active again — a
+  trial that ended moves to a paid tier, its key kept. A move to a plan paid once for its term is paid
+  first, whatever the plan it leaves; a recurring price at Stripe then stops.
 
 - **Usage reports, for the business** (**Reports** in the console): the calls of a period — last
   month, a quarter, a year, from a day to a day — grouped by API, plan, application, team or
@@ -99,28 +76,67 @@ The notes of each release: the section of a version is the body of its GitHub re
   administrators read and complete (`PUT …/members/<user>/metadata`). Audited as `membership.request`,
   `membership.accept`, `membership.reject` and `membership.join`. A migration of the database.
 
-- **Plans with a term** (**Plan › Catalogue & approval › Term**, off by default): 15 days, 3 months,
-  a year — the subscriptions of the plan end that long after they start (at once, on acceptance, once
-  paid), then expire, their keys disabled on the gateway and kept, whatever the kind of the plan. The
-  term is frozen on each subscription when it is asked for; the consumer is told the days before the
-  end the plan names (7 and 1 by default), in the portal and by email, then when it expires. The
-  portal shows the term on the plan and the end on the subscription. A shorter term, or a term where
-  there was none, is a change of contract on a transfer.
-- **A paid plan with a term is paid once for it**: a Checkout in payment mode at the price of the
-  whole term (or a one-time price at Stripe), with its invoice, Stripe renewing nothing; a bank debit
-  waits for its confirmation; a lost event is caught by the reconciliation. Add
-  `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` to the
-  events of the Stripe webhook.
-- **Renewing a subscription with a term**: another term, the same keys — early, from its end, no
-  day lost; once expired, from the renewal, its keys working again. From the portal (**Renew**) when
-  its plan says so (**Renewable from the portal**: from how many days before the end, until how many
-  days after it, how many times), reviewed by a producer when the plan is, paid once first when it is
-  paid; by a producer at once, whatever the window (console, `POST …/subscriptions/<id>/renew`,
-  `otoroshi-apim subscriptions renew`). Each renewal kept on the subscription. A migration of the
-  database.
-- **Moving at the end**: an expired subscription moves to another plan and is active again — a
-  trial that ended moves to a paid tier, its key kept. A move to a plan paid once for its term is paid
-  first, whatever the plan it leaves; a recurring price at Stripe then stops.
+- **Messages.** A person of a portal writes to the workspace — **Messages**, **Ask a question** on an
+  API, **Ask about it** on a subscription —, the subject routing the conversation to the team that
+  answers (the administrators otherwise), answered from **Messages** in the console or with
+  `otoroshi-apim messages`; each side told, by email too when the workspace sends it.
+
+- **Webhooks.** The events of a workspace — what its audit trail records — sent to the endpoints its
+  administrators declare, each one taking the types it names (**Workspace settings › Webhooks**, the
+  admin API, `otoroshi-apim webhooks`): signed as Standard Webhooks, tried again at 5 s, 5 min, 30 min,
+  2 h, 5 h, 10 h and 10 h, then kept 30 days and replayed by hand, the administrators told; an endpoint
+  answering 410 or failing for five days turned off; private networks refused unless allowed.
+
+- **Email.** The notifications of a workspace sent by email, once its administrators turn it on —
+  to the people of its portal, to its producers, kind by kind (**Workspace settings › Email**) —,
+  through the transport of the installation: SMTP, Mailgun, Mailjet or SendGrid (**Global settings ›
+  Email**, or `APIM_EMAIL_*`), with a test email and the list of the emails sent.
+
+- **Announcements of an API**, like a blog: posts on its page in the portal, for all its versions,
+  its subscribers told in their notifications (console, admin API, `otoroshi-apim announcements`).
+  A version deprecated or archived is told to its subscribers too.
+
+- **The usage in finer grain.** On the portal, the usage of one key — a filter of the analytics and
+  the request log, and **Usage of this key** on each subscription —, and its history set per portal
+  (**Developer portal › Settings › Usage history**: 90 days by default, up to the retention of the
+  rollups). In the console, the dashboards and the request log filtered by an endpoint of the API —
+  a method and a templated path —, from the calls and from the rollups.
+
+- **Monitoring**: the metrics of the product itself for those who operate it, `GET /api/metrics` in
+  the text format of Prometheus (`otoroshi-apim metrics`) — its databases and its gateway, the
+  projection queue and the age of what waits, the deployments, the drift, the ingestion and its
+  rollups, the background workers, the requests, the webhooks, emails, audit exports, catalogs and
+  payments. `APIM_METRICS_TOKEN` opens them and nothing else, on every instance whatever its roles,
+  and while the database is down. With 28 alerts and a Grafana dashboard, and in the Helm chart
+  `metrics.podMonitor`, `metrics.rules`, `metrics.dashboard` and `secrets.metricsToken`.
+
+- **Install on Kubernetes**, a page of the documentation of its own: an installation with Helm step
+  by step — the secrets, the values, the setup of the gateway —, every value of the chart, recipes
+  (a test cluster, portals by hostname, exposing only what browsers need, roles split between
+  releases, paid plans, single sign-on and email), upgrades, rotations, uninstalling,
+  troubleshooting, and the Kustomize overlays.
+- **The Helm chart**: `secrets.extraEnv`, the secret variables that have no value of their own —
+  Stripe, OIDC, SMTP… —, in a Secret of the chart; `extraEnvFrom`, a Secret or a ConfigMap made
+  elsewhere (an external-secrets operator, a vault); the pods restart when a Secret the chart makes
+  changes; the controller takes the scheduling values too.
+
+- **Pages instead of windows**: a webhook has a page of its own, reached from its list — its secret,
+  a test, its deliveries; **Edit** turns the page into its form; a new webhook leads to it, its secret
+  shown once.
+  An announcement of an API too, in the console: on its page, written in Markdown — Edit, Preview —
+  (`GET …/announcements/<id>`, `otoroshi-apim announcements show`).
+  A snapshot of an API, at `…/deployment/snapshots/<n>`: exported, deployed or rolled back to from
+  there.
+  A version of the design of a portal, at `…/portal/versions/<n>`, restored into the draft from there.
+  A team, at `…/settings/teams/<id>`: its members, owners or members, and the APIs and applications
+  it owns.
+  A remote catalog, at `…/settings/catalogs/<id>`: its settings, its last sync, the APIs it manages,
+  a sync previewed then run.
+  An audit exporter, at `/settings/audit/exporters/<id>`: its settings, what it delivered, how far
+  behind it is, its last error.
+
+- **The page of an API on two levels of tabs**: its groups — Overview, Design, Documentation, Portal,
+  Subscriptions, Operate, Settings —, then the pages of the group shown; no scroll whatever the screen.
 
 ### Fixed
 
@@ -150,6 +166,21 @@ The notes of each release: the section of a version is the body of its GitHub re
   `Connection closed`. They run as the user of the image (10001), and their pods no longer get the
   variables Kubernetes adds for each service of the namespace — a service named `apim` would have set
   `APIM_PORT`.
+
+### Known limitations
+
+- **REST APIs only.** The other types — event-driven, MCP, AI, then GraphQL and gRPC — come next.
+- **The Threat Protection Suite** has four gaps open
+  ([waf#60 to #63](https://github.com/cloud-apim/otoroshi-waf-extension/issues)): the known
+  limitations of the documentation say what the product does meanwhile.
+- The accessibility of the console and the portal has not been audited.
+
+### Upgrades
+
+From 0.1.1: the new executable or image — its migrations run at start, in place, in both databases.
+With paid plans and a term, add `checkout.session.async_payment_succeeded` and
+`checkout.session.async_payment_failed` to the events of the Stripe webhook. On Kubernetes, upgrade
+the chart with the image: its pods run as the user of the image.
 
 ## 0.1.1 — beta
 
