@@ -44,6 +44,10 @@ spec:
             periodSeconds: 20
           resources: {{- toYaml .Values.resources | nindent 12 }}
           securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "apim.settingsVolumeMounts" . | nindent 12 }}
+      volumes:
+        {{- include "apim.settingsVolumes" . | nindent 8 }}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}

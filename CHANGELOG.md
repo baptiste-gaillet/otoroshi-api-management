@@ -28,6 +28,14 @@ The notes of each release: the section of a version is the body of its GitHub re
   catalog, Kubernetes) —; a draft does not move to another domain; an API made before on another
   domain is not published until its domain changes. None: any domain, as before. A migration of the
   database. `otoroshi-apim workspaces domains <ws>` prints or sets them.
+- **Global settings declared by the installation** — `globalSettings` in the Helm chart, a
+  `settings.yaml` in a Kustomize overlay, or a file, `APIM_SETTINGS_FILE`: the email transport, the sign-in to the console, the audit exporters, the
+  ingestion policy, each optional. A section declared is the installation's: read only in the
+  console, *Set by the installation*, refused by the admin API, changed where declared. Marked
+  `initial: true`, it is a first value: written once where the console has nothing, the console's
+  after. An audit exporter the same, one by one, known by its name. A secret stays out of the values:
+  `${NAME}`, a variable of the pods. A file that is not right refuses the start, saying why. A
+  migration of the database.
 - **Export an API as a file** — **Export** on its page —: its declarative document, for a remote
   catalog or `otoroshi-apim apply`, or the same API as a resource Api of Kubernetes, its namespace
   chosen; copied or downloaded. Also `GET …/apis/<api>/document?format=kubernetes` and

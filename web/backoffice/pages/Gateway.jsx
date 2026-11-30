@@ -7,6 +7,7 @@ import { StatTile } from '../../shared/charts.jsx';
 import { api, useSession } from '../context.jsx';
 import { PageHead } from '../layout.jsx';
 import { tr, Tr } from '../../shared/i18n.jsx';
+import { DeclaredNotice, ManagedFieldset } from '../declared.jsx';
 
 // one installation drives one Otoroshi cluster: its health, the projection queue and the
 // drift live here, not in a "clusters" list
@@ -341,11 +342,14 @@ function Ingestion() {
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
   const current = form || settings.data?.ingest;
+  const managed = settings.data?.declared?.ingest === 'managed';
   const set = (section, key) => (v) => setForm({ ...current, [section]: { ...current[section], [key]: v } });
   const save = async (extra = {}) => {
     setBusy(true);
     try {
-      const { ingest } = await api.put('/settings/ingest', { storeRaw: current.storeRaw, raw: current.raw, privacy: current.privacy, retention: current.retention, ...extra });
+      // a new key alone: the rest stays as it is — and the policy may be the installation's
+      const body = extra.rotateKey ? { rotateKey: true } : { storeRaw: current.storeRaw, raw: current.raw, privacy: current.privacy, retention: current.retention };
+      const { ingest } = await api.put('/settings/ingest', body);
       setForm(null);
       settings.reload();
       toast(extra.rotateKey ? tr('A new key: the pseudonyms made from now on do not match the former ones') : tr('Ingestion policy saved'));
@@ -404,6 +408,8 @@ function Ingestion() {
               />
             </div>
           )}
+          <DeclaredNotice state={settings.data?.declared?.ingest} />
+          <ManagedFieldset managed={managed}>
           <div className="card">
             <div className="card-head">
               <Icon name="box" />
@@ -468,11 +474,13 @@ function Ingestion() {
                   <Seg value={current.privacy.paths} onChange={set('privacy', 'paths')} options={[{ value: 'keep', label: tr('kept') }, { value: 'template', label: tr('templated') }]} />
                 </div>
               </Setting>
-              <Setting label={tr('Key of the pseudonyms')} help={tr('made by the product, kept by it, never shown nor exported')}>
-                <button className="btn sm" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={rotate}>
-                  <Icon name="refresh" /> {tr('Rotate the key')}
-                </button>
-              </Setting>
+              {!managed && (
+                <Setting label={tr('Key of the pseudonyms')} help={tr('made by the product, kept by it, never shown nor exported')}>
+                  <button className="btn sm" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={rotate}>
+                    <Icon name="refresh" /> {tr('Rotate the key')}
+                  </button>
+                </Setting>
+              )}
             </div>
           </div>
           <div className="card">
@@ -497,13 +505,22 @@ function Ingestion() {
               ))}
             </div>
           </div>
+          </ManagedFieldset>
           <div className="row gap-6" style={{ justifyContent: 'flex-end' }}>
+            {/* the key of the pseudonyms stays the product's, the policy declared or not */}
+            {managed && (
+              <button className="btn" disabled={busy} onClick={rotate} title={tr('made by the product, kept by it, never shown nor exported')}>
+                <Icon name="refresh" /> {tr('Rotate the key of the pseudonyms')}
+              </button>
+            )}
             <button className="btn" disabled={busy} onClick={run}>
               <Icon name="refresh" /> {tr('Roll up and purge now')}
             </button>
-            <button className="btn primary" disabled={busy || !form} onClick={() => save()}>
-              {tr('Save')}
-            </button>
+            {!managed && (
+              <button className="btn primary" disabled={busy || !form} onClick={() => save()}>
+                {tr('Save')}
+              </button>
+            )}
           </div>
         </div>
       )}

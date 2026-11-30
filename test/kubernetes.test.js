@@ -150,11 +150,11 @@ describe('the manifests', () => {
     const full = helm('template', 'apim', 'otoroshi-api-management', '-n', 'apim', '--include-crds', '--set', secrets, '--set', 'ingress.enabled=true,ingress.className=nginx', '--set', 'config.extraEnv.APIM_DRIFT_INTERVAL_MS=30000');
     writeFileSync(join(DIR, 'chart.yaml'), full);
     const out = kubectl('-n', 'apim', 'apply', '--dry-run=server', '-f', join(DIR, 'chart.yaml'));
-    for (const what of ['secret/apim-otoroshi-api-management', 'configmap/apim-otoroshi-api-management', 'deployment.apps/apim-otoroshi-api-management ', 'deployment.apps/apim-otoroshi-api-management-controller', 'ingress.networking.k8s.io/apim-otoroshi-api-management', 'clusterrolebinding.rbac.authorization.k8s.io/apim-otoroshi-api-management-controller'])
+    for (const what of ['secret/apim-otoroshi-api-management', 'configmap/apim-otoroshi-api-management', 'deployment.apps/apim-otoroshi-api-management ', 'deployment.apps/apim-otoroshi-api-management-controller', 'secret/apim-otoroshi-api-management-settings', 'ingress.networking.k8s.io/apim-otoroshi-api-management', 'clusterrolebinding.rbac.authorization.k8s.io/apim-otoroshi-api-management-controller'])
       expect(out).toContain(what);
-    // an existing secret, no controller: the product alone
+    // an existing secret, no controller: the product alone, and the file of its global settings, empty
     const minimal = helm('template', 'apim', 'otoroshi-api-management', '-n', 'apim', '--set', 'secrets.existingSecret=apim-secrets,controller.enabled=false');
-    expect(YAML.parseAllDocuments(minimal).map((d) => d.toJSON()?.kind).filter(Boolean).sort()).toEqual(['ConfigMap', 'Deployment', 'Service']);
+    expect(YAML.parseAllDocuments(minimal).map((d) => d.toJSON()?.kind).filter(Boolean).sort()).toEqual(['ConfigMap', 'Deployment', 'Secret', 'Service']);
     // secret variables of the values, in a Secret of their own, and a source made elsewhere: both deployments load them
     const extra = helm('template', 'apim', 'otoroshi-api-management', '-n', 'apim', '--set', 'secrets.existingSecret=apim-secrets', '--set', 'secrets.extraEnv.APIM_STRIPE_SECRET_KEY=sk_test_x', '--set', 'extraEnvFrom[0].secretRef.name=apim-payments');
     const docs = YAML.parseAllDocuments(extra).map((d) => d.toJSON()).filter(Boolean);
@@ -170,6 +170,17 @@ describe('the manifests', () => {
       expect(d.spec.template.metadata.annotations).toMatchObject({ 'prometheus.io/scrape': 'true', 'example.com/note': 'hello' });
       expect(d.spec.template.metadata.annotations['checksum/config']).toBeTruthy();
       expect(d.spec.template.metadata.annotations['checksum/secret']).toBeTruthy();
+    }
+    // the global settings the installation declares: a Secret of the chart, read by both deployments
+    // from the same file — empty when none is declared
+    const settingsOf = (rendered) => YAML.parseAllDocuments(rendered).map((d) => d.toJSON()).find((d) => d?.kind === 'Secret' && d.metadata.name.endsWith('-settings'));
+    expect(settingsOf(annotated).stringData['settings.yaml']).toContain('nothing declared');
+    const declaredRender = helm('template', 'apim', 'otoroshi-api-management', '-n', 'apim', '--set', 'secrets.existingSecret=apim-secrets', '--set', 'globalSettings.email.transport=log', '--set', 'globalSettings.email.from=apim@example.com', '--set', 'globalSettings.auth.initial=true');
+    expect(YAML.parse(settingsOf(declaredRender).stringData['settings.yaml'])).toEqual({ email: { transport: 'log', from: 'apim@example.com' }, auth: { initial: true } });
+    for (const d of YAML.parseAllDocuments(declaredRender).map((x) => x.toJSON()).filter((x) => x?.kind === 'Deployment')) {
+      expect(d.spec.template.spec.volumes).toContainEqual({ name: 'settings', secret: { secretName: 'apim-otoroshi-api-management-settings' } });
+      expect(d.spec.template.spec.containers[0].volumeMounts).toContainEqual({ name: 'settings', mountPath: '/etc/otoroshi-apim', readOnly: true });
+      expect(d.spec.template.spec.containers[0].env).toContainEqual({ name: 'APIM_SETTINGS_FILE', value: '/etc/otoroshi-apim/settings.yaml' });
     }
     // left empty in a values file, podAnnotations is null: the checksums alone
     const empty = helm('template', 'apim', 'otoroshi-api-management', '-n', 'apim', '--set', 'secrets.existingSecret=apim-secrets', '--set', 'podAnnotations=null');

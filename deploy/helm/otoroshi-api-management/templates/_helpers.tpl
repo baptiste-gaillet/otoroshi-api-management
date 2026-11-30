@@ -28,6 +28,17 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 - { name: APIM_SECRETS_KEY, valueFrom: { secretKeyRef: { name: {{ include "apim.secretName" . }}, key: secrets-key } } }
 - { name: APIM_SECRETS_PREVIOUS_KEYS, valueFrom: { secretKeyRef: { name: {{ include "apim.secretName" . }}, key: secrets-previous-keys, optional: true } } }
 - { name: APIM_METRICS_TOKEN, valueFrom: { secretKeyRef: { name: {{ include "apim.secretName" . }}, key: metrics-token, optional: true } } }
+- { name: APIM_SETTINGS_FILE, value: /etc/otoroshi-apim/settings.yaml }
+{{- end -}}
+
+{{/* the global settings the installation declares (globalSettings), a file of both deployments — the same
+     for every instance, empty when none is declared */}}
+{{- define "apim.settingsVolumeMounts" -}}
+- { name: settings, mountPath: /etc/otoroshi-apim, readOnly: true }
+{{- end -}}
+{{- define "apim.settingsVolumes" -}}
+- name: settings
+  secret: { secretName: {{ include "apim.fullname" . }}-settings }
 {{- end -}}
 
 {{/* the environment both deployments load: the ConfigMap, the secret variables of the values, the sources named */}}

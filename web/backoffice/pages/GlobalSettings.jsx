@@ -7,6 +7,7 @@ import { PageHead } from '../layout.jsx';
 import { ListToolbar, Pager, useLocalPaging, usePaging } from '../../shared/lists.jsx';
 import { tr, Tr } from '../../shared/i18n.jsx';
 import { EmailTransport } from './Email.jsx';
+import { DeclaredNotice, ManagedFieldset } from '../declared.jsx';
 
 const FORM_TITLES = () => ({ path: tr('by root path'), hostname: tr('by hostname'), root: tr('one workspace, at the root') });
 
@@ -345,6 +346,8 @@ function Authentication() {
         const setX = (patch) => setForm({ ...f, otoroshi: { ...f.otoroshi, ...patch } });
         return (
           <div className="col gap-16">
+            <DeclaredNotice state={s.declared?.auth} />
+            <ManagedFieldset managed={s.declared?.auth === 'managed'}>
             <div className="card">
               <div className="card-body">
                 <Setting label={tr('Mode')} help={tr('local accounts and an OIDC provider compose; the Otoroshi mode reads the identity in a header set by the gateway and is exclusive.')}>
@@ -431,6 +434,7 @@ function Authentication() {
                 {tr('Save')}
               </button>
             </div>
+            </ManagedFieldset>
           </div>
         );
       }}
@@ -470,7 +474,7 @@ function AuditExport() {
                   <Icon name="upload" />
                   <div className="grow" style={{ minWidth: 0 }}>
                     <div className="bold">
-                      {e.name} {!e.enabled && <Badge>{tr('disabled')}</Badge>}
+                      {e.name} {!e.enabled && <Badge>{tr('disabled')}</Badge>} {e.managed_by && <Badge kind="info">{tr('set by the installation')}</Badge>}
                     </div>
                     <div className="mono tiny faint ellipsis">{e.url}</div>
                     <div className="small mt-8">
@@ -550,6 +554,7 @@ export function AuditExporterPage({ id }) {
                     <span className="row wrap gap-6">
                       <ExporterState e={ex} />
                       {!ex.enabled && <Badge>{tr('disabled')}</Badge>}
+                      {ex.managed_by && <Badge kind="info">{tr('set by the installation')}</Badge>}
                       <span className="mono small faint">{ex.url}</span>
                     </span>
                   )
@@ -557,9 +562,11 @@ export function AuditExporterPage({ id }) {
                 actions={
                   !isNew && (
                     <>
-                      <button className="btn ghost danger" onClick={remove}>
-                        <Icon name="trash" /> {tr('Delete')}
-                      </button>
+                      {!ex.managed_by && (
+                        <button className="btn ghost danger" onClick={remove}>
+                          <Icon name="trash" /> {tr('Delete')}
+                        </button>
+                      )}
                       <button className="btn" onClick={test}>
                         <Icon name="play" /> {tr('Test')}
                       </button>
@@ -567,13 +574,18 @@ export function AuditExporterPage({ id }) {
                   )
                 }
               />
+              {ex?.managed_by && (
+                <div className="mb-16">
+                  <DeclaredNotice state="managed" />
+                </div>
+              )}
               <div className="grid-2" style={{ alignItems: 'start' }}>
                 <div className="card">
                   <div className="card-head">
                     <Icon name="settings" />
                     <h3>{tr('Settings')}</h3>
                   </div>
-                  <div className="card-body col gap-12">
+                  <ManagedFieldset managed={ex?.managed_by} className="card-body col gap-12">
                     <Field label={tr('Name')}>
                       <Input value={e.name} onChange={set('name')} />
                     </Field>
@@ -617,7 +629,7 @@ export function AuditExporterPage({ id }) {
                         {isNew ? tr('Create') : tr('Save')}
                       </button>
                     </div>
-                  </div>
+                  </ManagedFieldset>
                 </div>
                 {!isNew && (
                   <div className="card">

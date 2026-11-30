@@ -71,6 +71,23 @@ secrets:
 #   - secretRef: { name: apim-payments }
 extraEnvFrom: []
 
+# the global settings the installation declares, each section optional — written to a Secret of the chart
+# and read at start (APIM_SETTINGS_FILE): email (the transport), auth (the console's), auditExporters (a
+# list, each known by its name), ingest (the ingestion policy). A section given is the installation's:
+# the console shows it read only, the admin API refuses to change it. With initial: true it is a first
+# value: written once where the console has nothing, the console's after. A string may name a variable
+# of the pods, ${NAME}: a secret of secrets.extraEnv or extraEnvFrom
+#   email:
+#     transport: smtp
+#     from: "API portal <no-reply@example.com>"
+#     smtp: { host: smtp.example.com, user: apim, password: "${APIM_SMTP_PASSWORD}" }
+#   auth:
+#     initial: true
+#     oidc: { enabled: true, issuer: https://idp.example.com, clientId: apim, clientSecret: "${APIM_OIDC_SECRET}" }
+#   auditExporters:
+#     - { name: siem, url: https://siem.example.com/ingest, headers: { Authorization: "Bearer ${SIEM_TOKEN}" } }
+globalSettings: {}
+
 # the metrics of the product (GET /api/metrics, opened by secrets.metricsToken), for the Prometheus
 # operator and the dashboards sidecar of Grafana; the labels are the ones they select
 metrics:

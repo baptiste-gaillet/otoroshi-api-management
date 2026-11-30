@@ -279,9 +279,51 @@ when it is not secret, and in `secrets.extraEnv` or a source of `extraEnvFrom` w
 | `APIM_STRIPE_SECRET_KEY`, `APIM_STRIPE_WEBHOOK_SECRET` | **yes** | |
 
 The sign-in to the console and the email can also be set from the console, **Global settings** —
-their secrets sealed in the database —, which takes precedence over the variables.
+their secrets sealed in the database —, which takes precedence over the variables; or declared, below.
 
 Never set `DEV`: it fills what is missing with the values of the development stack.
+
+### The global settings
+
+| Value | Default | |
+|---|---|---|
+| `globalSettings` | `{}` | the global settings the installation declares, each section optional: `email`, `auth`, `auditExporters`, `ingest` — [their form](./install.mdx#global-settings-declared-by-the-installation) |
+
+A section given is **the installation's**: the console shows it read only — *Set by the installation*
+—, the admin API refuses to change it, and it changes here, at the next `helm upgrade`. With
+`initial: true`, a section — or an audit exporter — is a **first value** instead: written once, where
+the console has saved nothing yet, then the console's and the admin API's. What is not declared stays
+the console's.
+
+```yaml
+globalSettings:
+  # the installation's: read only in the console
+  email:
+    transport: smtp
+    from: "API portal <no-reply@example.com>"
+    smtp: { host: smtp.example.com, user: apim, password: "${APIM_SMTP_PASSWORD}" }
+  auditExporters:
+    - name: siem
+      url: https://siem.example.com/ingest
+      headers: { Authorization: "Bearer ${SIEM_TOKEN}" }
+  ingest:
+    retention: { rawDays: 3 }
+  # a first value: the console's after the first start
+  auth:
+    initial: true
+    oidc: { enabled: true, issuer: https://idp.example.com, clientId: apim-console, clientSecret: "${APIM_OIDC_SECRET}" }
+secrets:
+  extraEnv:
+    APIM_SMTP_PASSWORD: "…"
+    SIEM_TOKEN: "…"
+    APIM_OIDC_SECRET: "…"
+```
+
+The chart writes them to a `Secret` of its own, `<release>-otoroshi-api-management-settings`, read by
+both deployments at start (`APIM_SETTINGS_FILE`); a change restarts the pods. A secret stays out of
+the values: a string may name a variable of the pods, `${NAME}`, given by `secrets.extraEnv` or a
+source of `extraEnvFrom` — an external-secrets operator, a vault. A start whose settings are not right
+— an unknown section, a variable not set, a transport without its host — is refused, and says why.
 
 ### The exposure
 
@@ -486,15 +528,16 @@ Stripe calls `<public url>/payments/stripe/webhook`: the ingress has to let `/pa
 
 ### Single sign-on and email
 
+Declared, the installation's — read only in the console:
+
 ```yaml
-config:
-  extraEnv:
-    APIM_OIDC_ISSUER: https://idp.example.com
-    APIM_OIDC_CLIENT_ID: apim-console
-    APIM_EMAIL_TRANSPORT: smtp
-    APIM_EMAIL_FROM: "API portal <no-reply@example.com>"
-    APIM_EMAIL_SMTP_HOST: smtp.example.com
-    APIM_EMAIL_SMTP_USER: apim
+globalSettings:
+  auth:
+    oidc: { enabled: true, label: Corporate SSO, issuer: https://idp.example.com, clientId: apim-console, clientSecret: "${APIM_OIDC_CLIENT_SECRET}" }
+  email:
+    transport: smtp
+    from: "API portal <no-reply@example.com>"
+    smtp: { host: smtp.example.com, user: apim, password: "${APIM_EMAIL_SMTP_PASSWORD}" }
 secrets:
   existingSecret: otoroshi-api-management
   extraEnv:
@@ -502,7 +545,8 @@ secrets:
     APIM_EMAIL_SMTP_PASSWORD: "…"
 ```
 
-Or from the console, **Global settings › Authentication** and **› Email**, nothing in the values.
+The same with `initial: true` on each section gives the first values only, the console's after; or
+nothing in the values, and **Global settings › Authentication** and **› Email** in the console.
 
 ## Operating it
 
@@ -631,5 +675,18 @@ kubectl apply -k overlays/production
 ```
 
 The base is configured as the chart's defaults; what a [value](#the-values) changes, a patch
-changes — `secrets.extraEnv` is a `Secret` of yours, through `envFrom` as above. Upgrading is
+changes — `secrets.extraEnv` is a `Secret` of yours, through `envFrom` as above.
+
+The [global settings](#the-global-settings) work as with the chart: the base mounts a `Secret` of
+settings in both deployments, empty; an overlay replaces it with a `settings.yaml` of its own, beside
+its `kustomization.yaml` — the same content as `globalSettings`. Its name takes a hash of its content:
+a change rolls the deployments.
+
+```yaml
+# overlays/production/kustomization.yaml, beside settings.yaml
+secretGenerator:
+  - name: otoroshi-api-management-settings
+    behavior: replace
+    files: [settings.yaml]
+``` Upgrading is
 applying the overlay again with the new tag of the image: the CRDs are part of the base.

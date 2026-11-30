@@ -9,6 +9,7 @@
 import { config } from '../config.js';
 import { db } from '../db/index.js';
 import { open } from '../domain/secrets.js';
+import { managed } from '../domain/declared.js';
 
 const env = process.env;
 
@@ -16,7 +17,8 @@ let cached = null;
 
 export async function consoleAuth() {
   if (cached && cached.at > Date.now() - 5000) return cached.value;
-  const stored = (await db`select value from settings where key = 'auth'`)[0]?.value || {};
+  // the authentication the installation declares (server/domain/declared.js), else the stored one
+  const stored = managed('auth') || (await db`select value from settings where key = 'auth'`)[0]?.value || {};
   const value = {
     mode: stored.mode || env.APIM_CONSOLE_AUTH || 'local', // local | otoroshi
     oidc: {

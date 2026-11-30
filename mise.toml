@@ -161,11 +161,11 @@ run = "bun test"
 
 [tasks."test:unit"]
 description = "Run the unit tests only (no infrastructure)"
-run = "bun test test/config.test.js test/model.test.js test/derived.test.js test/auth.test.js test/catalogs.test.js test/portal-exposure.test.js test/kubernetes-manifests.test.js test/stripe.test.js test/ingest-policy.test.js test/metrics-format.test.js test/kept.test.js test/release.test.js"
+run = "bun test test/config.test.js test/model.test.js test/derived.test.js test/auth.test.js test/catalogs.test.js test/portal-exposure.test.js test/kubernetes-manifests.test.js test/stripe.test.js test/ingest-policy.test.js test/metrics-format.test.js test/kept.test.js test/release.test.js test/declared-file.test.js"
 
 [tasks."test:e2e"]
 description = "Run the reference catalogue test against the real gateway (needs the stack)"
-run = "bun test test/reference-catalogue.test.js test/derived-objects.test.js test/permissions.test.js test/people.test.js test/product-down.test.js test/shared-credential.test.js test/portal-forms.test.js test/promotion.test.js test/queue-and-notifications.test.js test/portal-usage.test.js test/announcements.test.js test/email.test.js test/webhooks.test.js test/messages.test.js test/payments.test.js test/term.test.js test/renewal.test.js test/domains.test.js test/ingestion.test.js test/setup.test.js"
+run = "bun test test/reference-catalogue.test.js test/derived-objects.test.js test/permissions.test.js test/people.test.js test/product-down.test.js test/shared-credential.test.js test/portal-forms.test.js test/promotion.test.js test/queue-and-notifications.test.js test/portal-usage.test.js test/announcements.test.js test/email.test.js test/webhooks.test.js test/messages.test.js test/payments.test.js test/term.test.js test/renewal.test.js test/domains.test.js test/declared.test.js test/ingestion.test.js test/setup.test.js"
 
 [tasks."test:binary"]
 description = "Start the compiled executable away from the repository: its faces, its health, its command line (needs the stack)"

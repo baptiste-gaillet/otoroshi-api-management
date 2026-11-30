@@ -445,8 +445,64 @@ The sender has to be allowed by the provider: a verified domain or address at Ma
 SendGrid. The passwords and keys are secrets: in a Kubernetes installation they go in a `Secret`
 ([the variables without a value of their own](./install-kubernetes.mdx#the-variables-without-a-value-of-their-own)).
 
+The transport can also be declared by the installation, [below](#global-settings-declared-by-the-installation).
+
 **Send a test email** checks the transport; the emails sent, and the ones that failed with what the
 transport answered, are listed beside it.
+
+### Global settings declared by the installation
+
+Some global settings can be declared by the installation, in a YAML or JSON file — the Helm chart
+writes its [`globalSettings`](./install-kubernetes.mdx#the-global-settings) there:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APIM_SETTINGS_FILE` | — | the file of the global settings the installation declares, read at start |
+
+Four sections, each optional — the same fields as the console and the admin API (`PUT /api/settings/<section>`,
+`POST /api/audit/exporters`):
+
+| Section | | |
+|---|---|---|
+| `email` | the email transport | `transport`, `from`, `smtp: { host, port, security, user, password }`, `apiKey`, `apiSecret`, `domain`, `region`, `apiBase` |
+| `auth` | the sign-in to the console | `mode` (`local`, `otoroshi`), `oidc: { enabled, label, issuer, clientId, clientSecret, scopes, emailClaim, nameClaim, localLogin }`, `otoroshi: { header, secret, issuer }` |
+| `auditExporters` | exporters of the audit trail, a list, each known by its `name` | `name`, `url`, `headers`, `actions`, `workspace` (a slug; none, every workspace), `enabled`, `batchSize`, `fromBeginning` |
+| `ingest` | the ingestion policy | `storeRaw`, `raw: { sampleRate, keepErrors, headers }`, `privacy: { ip, user, userAgent, paths }`, `retention: { callsDays, hourlyDays, rollupsDays, aiDays, rawDays }` |
+
+- **A section declared is the installation's.** It comes before what the console saved, without
+  replacing it; the console shows it read only, *Set by the installation*; the admin API refuses to
+  change it (`409`). It changes in the file, at the next start. The key of the pseudonyms of the
+  ingester stays the product's: it is rotated from the console, the policy declared or not.
+- **Marked `initial: true`**, a section is a first value: written once, where the console has saved
+  nothing yet, then the console's and the admin API's — not written again, even when the console has
+  changed or removed it since.
+- **An audit exporter** declared is the installation's, read only, known by its name: changed where
+  declared, its cursor kept; no longer declared, deleted. Marked `initial: true`, it is made once,
+  when none has its name, then the console's. The exporters made in the console stay theirs. An
+  instance started without the file leaves the installation's exporters as they are.
+- **A string may name a variable** of the environment, `${NAME}`: a secret stays out of the file.
+- **A file that is not right refuses the start**, saying all of it: an unknown section, a variable not
+  set, a transport without its host, an OIDC provider without its issuer.
+
+```yaml
+email:
+  transport: mailgun
+  from: "API portal <no-reply@mg.example.com>"
+  apiKey: "${MAILGUN_API_KEY}"
+  domain: mg.example.com
+  region: eu
+auth:
+  initial: true
+  oidc: { enabled: true, issuer: https://idp.example.com, clientId: apim-console, clientSecret: "${OIDC_SECRET}" }
+auditExporters:
+  - name: siem
+    url: https://siem.example.com/ingest
+    headers: { Authorization: "Bearer ${SIEM_TOKEN}" }
+    actions: [credential., subscription.]
+ingest:
+  privacy: { ip: hash }
+  retention: { rawDays: 3 }
+```
 
 ### Webhooks
 

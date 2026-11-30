@@ -82,7 +82,7 @@ describe('the pods', () => {
 
 describe('the documentation of the chart', () => {
   // a Kubernetes structure is documented as a whole; every other value, one by one
-  const WHOLE = new Set(['resources', 'controller.resources', 'podSecurityContext', 'securityContext', 'nodeSelector', 'tolerations', 'affinity', 'ingress.hosts', 'ingress.tls', 'ingress.annotations', 'config.extraEnv', 'secrets.extraEnv', 'metrics.dashboard.labels']);
+  const WHOLE = new Set(['resources', 'controller.resources', 'podSecurityContext', 'securityContext', 'nodeSelector', 'tolerations', 'affinity', 'ingress.hosts', 'ingress.tls', 'ingress.annotations', 'config.extraEnv', 'secrets.extraEnv', 'metrics.dashboard.labels', 'globalSettings']);
   const paths = (o, prefix = '') =>
     Object.entries(o).flatMap(([k, v]) => {
       const p = prefix ? `${prefix}.${k}` : k;

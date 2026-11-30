@@ -20,6 +20,13 @@ resources:
   - rbac.yaml
   - apim.yaml
   - controller.yaml
+# the global settings the installation declares (APIM_SETTINGS_FILE), none here: an overlay replaces
+# this Secret with a settings.yaml of its own — behavior: replace (documentation › Install on Kubernetes).
+# Its name takes a hash of its content: a change rolls the deployments
+secretGenerator:
+  - name: otoroshi-api-management-settings
+    literals:
+      - "settings.yaml=# nothing declared: every global setting is the console's"
 images:
   # the image the release publishes (.github/workflows/release.yaml); `kustomize edit set image` pins another
   - name: otoroshi-api-management

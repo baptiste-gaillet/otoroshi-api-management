@@ -4,6 +4,7 @@ import { ListToolbar, Pager, usePaging } from '../../shared/lists.jsx';
 import { fmtDate } from '../../shared/lib.js';
 import { api, useSession, useWs } from '../context.jsx';
 import { tr } from '../../shared/i18n.jsx';
+import { DeclaredNotice, ManagedFieldset } from '../declared.jsx';
 
 const TRANSPORTS = () => [
   { value: 'none', label: tr('None: no email is sent') },
@@ -98,6 +99,8 @@ export function EmailTransport() {
             <p className="muted small" style={{ margin: 0 }}>
               {tr('How this installation sends email: the notifications a workspace sends by email, when its administrators turn them on (Workspace settings › Email). The APIM_EMAIL_* variables give the values not set here.')}
             </p>
+            <DeclaredNotice state={s.declared?.email} />
+            <ManagedFieldset managed={s.declared?.email === 'managed'} className="col">
             <div className="card">
               <div className="card-body">
                 <Setting label={tr('Transport')}>
@@ -169,6 +172,7 @@ export function EmailTransport() {
                 </div>
               </div>
             </div>
+            </ManagedFieldset>
             {s.email.ready && !form && (
               <div className="card">
                 <div className="card-head">

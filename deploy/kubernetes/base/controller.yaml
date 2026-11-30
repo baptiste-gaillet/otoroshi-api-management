@@ -42,6 +42,7 @@ spec:
             - { name: APIM_SECRETS_KEY, valueFrom: { secretKeyRef: { name: otoroshi-api-management, key: secrets-key } } }
             - { name: APIM_SECRETS_PREVIOUS_KEYS, valueFrom: { secretKeyRef: { name: otoroshi-api-management, key: secrets-previous-keys, optional: true } } }
             - { name: APIM_METRICS_TOKEN, valueFrom: { secretKeyRef: { name: otoroshi-api-management, key: metrics-token, optional: true } } }
+            - { name: APIM_SETTINGS_FILE, value: /etc/otoroshi-apim/settings.yaml }
           envFrom:
             - configMapRef: { name: otoroshi-api-management }
           readinessProbe:
@@ -53,3 +54,8 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: settings, mountPath: /etc/otoroshi-apim, readOnly: true }
+      volumes:
+        - name: settings
+          secret: { secretName: otoroshi-api-management-settings }

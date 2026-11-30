@@ -831,6 +831,14 @@ update teams t set side = 'portal'
 alter table workspaces add column api_domains jsonb not null default '[]';
 `,
   },
+  {
+    version: '0029_audit_exporters_managed',
+    sql: `
+-- an audit exporter the installation declares (APIM_SETTINGS_FILE): made and kept as declared, not
+-- changed from the console
+alter table audit_exporters add column managed_by text;
+`,
+  },
 ];
 
 export const analyticsMigrations = [

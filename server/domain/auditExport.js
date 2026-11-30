@@ -2,8 +2,9 @@
 // SIEM or a log pipeline, like Otoroshi's data exporters do for its events. Each exporter keeps a
 // cursor: at least once, in order, nothing lost while the target is down.
 
-import { db, newId } from '../db/index.js';
-import { badRequest, notFound } from '../http/router.js';
+import { db, newId, slugify } from '../db/index.js';
+import { badRequest, conflict, notFound } from '../http/router.js';
+import { MANAGED_MESSAGE } from './declared.js';
 import { audit } from './audit.js';
 import { openValues, sealValues } from './secrets.js';
 import { observeDelivery } from '../metrics/instance.js';
@@ -29,6 +30,7 @@ export async function getExporter(id) {
 }
 
 export async function saveExporter(ctx, input, existing = null) {
+  if (existing?.managed_by) throw conflict(`this exporter is ${MANAGED_MESSAGE}`, { managed_by: existing.managed_by });
   if (!input.url) throw badRequest('url is required');
   try {
     new URL(input.url);
@@ -54,6 +56,7 @@ export async function saveExporter(ctx, input, existing = null) {
 }
 
 export async function deleteExporter(ctx, ex) {
+  if (ex.managed_by) throw conflict(`this exporter is ${MANAGED_MESSAGE}`, { managed_by: ex.managed_by });
   await db`delete from audit_exporters where id = ${ex.id}`;
   await audit(ctx, { action: 'audit.exporter.delete', entityKind: 'audit_exporter', entityId: ex.id, summary: `audit exporter ${ex.name} deleted` });
 }
@@ -115,3 +118,60 @@ export async function testExporter(ex) {
     return { ok: false, error: e.message };
   }
 }
+
+// ---------------------------------------------------------------- declared by the installation
+
+const INSTALLATION = { via: 'installation' };
+const declaredId = (name) => `aexp_installation_${slugify(name)}`;
+
+async function workspaceIdOf(x) {
+  if (!x.workspace) return { id: null };
+  const ws = (await db`select id from workspaces where slug = ${x.workspace} or id = ${x.workspace}`)[0];
+  return ws ? { id: ws.id } : null;
+}
+
+// the exporters the installation owns, made or changed as declared — their cursor kept —, the ones no
+// longer declared deleted. Several instances starting at once do the same, once
+export async function syncManagedExporters(list = []) {
+  const kept = [];
+  for (const x of list) {
+    const ws = await workspaceIdOf(x);
+    if (!ws) {
+      console.warn(`[apim] audit exporter ${x.name}: the workspace ${x.workspace} does not exist — left aside until it does`);
+      continue;
+    }
+    const id = declaredId(x.name);
+    kept.push(id);
+    const start = x.fromBeginning ? 0 : (await db`select coalesce(max(id), 0)::bigint as m from audit_events`)[0].m;
+    const made = await db`insert into audit_exporters (id, name, workspace_id, url, headers, actions, enabled, batch_size, cursor, managed_by)
+      values (${id}, ${x.name}, ${ws.id}, ${x.url}, ${sealValues(x.headers || {})}, ${x.actions || []}, ${x.enabled !== false}, ${x.batchSize || 100}, ${start}, 'installation')
+      on conflict (id) do nothing returning id`;
+    if (made.length) {
+      await audit(INSTALLATION, { action: 'audit.exporter.create', entityKind: 'audit_exporter', entityId: id, summary: `audit exporter ${x.name} declared by the installation` });
+      continue;
+    }
+    const before = await getExporter(id);
+    const same = before.managed_by === 'installation' && before.name === x.name && before.url === x.url && (before.workspace_id || null) === ws.id && before.enabled === (x.enabled !== false) &&
+      before.batch_size === (x.batchSize || 100) && JSON.stringify(before.actions || []) === JSON.stringify(x.actions || []) && JSON.stringify(before.headers || {}) === JSON.stringify(x.headers || {});
+    if (same) continue;
+    await db`update audit_exporters set name = ${x.name}, workspace_id = ${ws.id}, url = ${x.url}, headers = ${sealValues(x.headers || {})}, actions = ${x.actions || []},
+      enabled = ${x.enabled !== false}, batch_size = ${x.batchSize || 100}, managed_by = 'installation' where id = ${id}`;
+    await audit(INSTALLATION, { action: 'audit.exporter.update', entityKind: 'audit_exporter', entityId: id, summary: `audit exporter ${x.name} declared by the installation, changed` });
+  }
+  const gone = await db`delete from audit_exporters where managed_by = 'installation' and not (id = any(${`{${kept.join(',')}}`}::text[])) returning id, name`;
+  for (const g of gone) await audit(INSTALLATION, { action: 'audit.exporter.delete', entityKind: 'audit_exporter', entityId: g.id, summary: `audit exporter ${g.name} no longer declared by the installation` });
+  return { kept: kept.length, deleted: gone.length };
+}
+
+// an exporter declared as a first value: made once — when none has its name —, then the console's
+export async function seedExporter(x) {
+  if ((await db`select 1 from audit_exporters where name = ${x.name}`).length) return false;
+  const ws = await workspaceIdOf(x);
+  if (!ws) {
+    console.warn(`[apim] audit exporter ${x.name}: the workspace ${x.workspace} does not exist — left aside until it does`);
+    return false;
+  }
+  await saveExporter(INSTALLATION, { name: x.name, url: x.url, headers: x.headers || {}, actions: x.actions || [], enabled: x.enabled !== false, batch_size: x.batchSize || 100, workspace_id: ws.id, from_beginning: !!x.fromBeginning });
+  return true;
+}
+

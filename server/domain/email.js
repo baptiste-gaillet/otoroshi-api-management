@@ -9,6 +9,7 @@
 import { config } from '../config.js';
 import { db, newId } from '../db/index.js';
 import { open } from './secrets.js';
+import { managed } from './declared.js';
 import { registerTaskHandler } from './tasks.js';
 import { portalUrl } from '../portal-exposure.js';
 import { likePattern } from '../http/paging.js';
@@ -57,12 +58,19 @@ export const EMAIL_KINDS = {
 const env = process.env;
 let cached = null;
 
-// the transport of the installation: its stored settings, the APIM_EMAIL_* variables by default
+// the transport of the installation: the one it declares (server/domain/declared.js), else its stored
+// settings; the APIM_EMAIL_* variables by default
 export async function emailSettings() {
   if (cached && cached.at > Date.now() - 5000) return cached.value;
-  const stored = (await db`select value from settings where key = 'email'`)[0]?.value || {};
+  const value = completeEmail(managed('email') || (await db`select value from settings where key = 'email'`)[0]?.value || {});
+  cached = { at: Date.now(), value };
+  return value;
+}
+
+// a transport as stored or declared, completed: the APIM_EMAIL_* variables, then the defaults
+export function completeEmail(stored = {}) {
   const smtp = stored.smtp || {};
-  const value = {
+  return {
     transport: stored.transport || env.APIM_EMAIL_TRANSPORT || 'none',
     from: stored.from || env.APIM_EMAIL_FROM || '',
     smtp: {
@@ -78,8 +86,6 @@ export async function emailSettings() {
     region: stored.region || env.APIM_EMAIL_REGION || 'us',
     apiBase: stored.apiBase || env.APIM_EMAIL_API_BASE || '',
   };
-  cached = { at: Date.now(), value };
-  return value;
 }
 
 export function invalidateEmailSettings() {

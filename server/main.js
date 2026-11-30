@@ -420,6 +420,10 @@ async function start() {
   checkProductionConfig();
   checkConfig();
   (await import('./payments/billing.js')).checkPaymentsConfig();
+  // the global settings the installation declares (APIM_SETTINGS_FILE): read before anything, refused
+  // when they are not right
+  const declared = await import('./domain/declared.js');
+  declared.loadDeclared();
   await migrateAll();
   // the secrets stored in clear, or with a previous key, sealed with the current one
   const sealedNow = await (await import('./domain/secrets-store.js')).resealAll();
@@ -427,6 +431,8 @@ async function start() {
   for (const e of sealedNow.errors || []) console.error(`[apim] secret not sealed: ${e}`);
   await identity.bootstrap();
   await identity.checkTenancy();
+  const applied = await declared.applyDeclared();
+  if (applied.seeded.length) console.log(`[apim] first values written from the installation: ${applied.seeded.join(', ')}`);
   await recordPortalForm();
   if (hasRole('controller')) {
     const { startController } = await import('./kube/controller.js');

@@ -2365,5 +2365,10 @@
   "The same API as a resource Api of the Kubernetes controller: {0}. Its workspace is in its annotation; its namespace, the name of the workspace unless another is given.": "La même API comme ressource Api du contrôleur Kubernetes : {0}. Son workspace est dans son annotation ; son namespace, le nom du workspace sauf si un autre est donné.",
   "The declarative document of this API-version: a file of the repository of a remote catalog (Workspace settings › Catalogs), or {0}.": "Le document déclaratif de cette version d’API : un fichier du dépôt d’un catalogue distant (Réglages du workspace › Catalogues), ou {0}.",
   "Namespace": "Namespace",
-  "The draft has changes not saved: the export is the draft as saved.": "Le brouillon a des changements non enregistrés : l’export est le brouillon enregistré."
+  "The draft has changes not saved: the export is the draft as saved.": "Le brouillon a des changements non enregistrés : l’export est le brouillon enregistré.",
+  "Rotate the key of the pseudonyms": "Renouveler la clé des pseudonymes",
+  "set by the installation": "défini par l’installation",
+  "Set by the installation": "Défini par l’installation",
+  "These settings are declared by the installation — the globalSettings of the Helm chart, or the file APIM_SETTINGS_FILE: they change there, and apply at the next start. The console shows them, and cannot change them.": "Ces réglages sont déclarés par l’installation — les globalSettings du chart Helm, ou le fichier APIM_SETTINGS_FILE : ils changent là-bas, et s’appliquent au prochain démarrage. La console les montre, et ne peut pas les changer.",
+  "Their first values came from the installation (the globalSettings of the Helm chart): they are the console’s since.": "Leurs premières valeurs viennent de l’installation (les globalSettings du chart Helm) : elles appartiennent à la console depuis."
 }

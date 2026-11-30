@@ -50,6 +50,10 @@ export const config = {
     previousKeys: list(env.APIM_SECRETS_PREVIOUS_KEYS, []),
   },
 
+  // the global settings the installation declares — email, the console's authentication, the audit
+  // exporters, the ingestion policy —, a YAML or JSON file (server/domain/declared.js)
+  settingsFile: env.APIM_SETTINGS_FILE || null,
+
   // bootstrap administrators: in-memory identities that depend on nothing
   bootstrap: {
     admins: list(env.APIM_BOOTSTRAP_ADMINS, dev ? ['admin@otoroshi.io'] : []),

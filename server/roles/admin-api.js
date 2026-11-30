@@ -2,7 +2,7 @@
 // same router is served on /api (bearer token, CLI, CI) and on /backoffice/api (console session),
 // so every action of the console replays from the CLI by construction.
 
-import { Router, badRequest, notFound, forbidden } from '../http/router.js';
+import { Router, badRequest, conflict, notFound, forbidden } from '../http/router.js';
 import { db } from '../db/index.js';
 import { config } from '../config.js';
 import * as identity from '../domain/identity.js';
@@ -26,6 +26,7 @@ import { metricsResponse } from '../metrics/index.js';
 import { runDriftDetection, driftReports, unmanagedApis, adoptedName, draftFromOtoroshi, adoptSubscriptions, trustedChains } from '../otoroshi/drift.js';
 import { buildOtoroshiApi, derivedEntities } from '../otoroshi/projection.js';
 import { exportWorkspace, importWorkspace, apiDocument, applyApiDocument, kubernetesResource } from '../domain/exchange.js';
+import { MANAGED_MESSAGE, declaredState, managed as managedSection } from '../domain/declared.js';
 import { gatewayBaseUrl } from './portal-api.js';
 import { consoleAuth, invalidateAuthSettings } from '../auth/settings.js';
 import * as email from '../domain/email.js';
@@ -127,6 +128,8 @@ r.get('/settings', async ({ ctx }) => {
       callback: `${config.publicUrl}/backoffice/api/auth/oidc/callback`,
     })),
     email: await emailView(),
+    // what the installation declares: the sections it owns, read only here, and its first values
+    declared: declaredState(),
   };
 });
 
@@ -141,6 +144,10 @@ r.put('/settings/:key', async ({ ctx, params, body }) => {
   // the exposure of the portals is not among them: it is set at installation (APIM_TENANCY,
   // APIM_PORTAL_EXPOSURE), since it changes the form of every public url
   if (!['gateway', 'ingest', 'auth', 'email'].includes(params.key)) throw badRequest('unknown settings key');
+  // a section the installation declares changes where it is declared; a new key of the hashes of the
+  // ingester stays the product's to make
+  const onlyRotation = params.key === 'ingest' && Object.keys(body || {}).every((k) => k === 'rotateKey');
+  if (managedSection(params.key) && !onlyRotation) throw conflict(`the ${params.key} settings are ${MANAGED_MESSAGE}`, { declared: params.key });
   const current = (await db`select value from settings where key = ${params.key}`)[0]?.value || {};
   const value = { ...current, ...body };
   if (params.key === 'auth') {
