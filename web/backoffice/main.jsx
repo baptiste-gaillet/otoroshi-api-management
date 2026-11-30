@@ -235,6 +235,7 @@ function App() {
             ['/gateway', () => <GatewayPage tab="status" />],
             ['/gateway/:tab', (p) => <GatewayPage tab={p.tab} />],
             ['/settings', () => <GlobalSettingsPage tab="workspaces" />],
+            ['/settings/users', () => <Redirect to="/settings/accounts" />],
             ['/settings/:tab', (p) => <GlobalSettingsPage tab={p.tab} />],
             ['/settings/audit/exporters/:id', (p) => <AuditExporterPage id={p.id} />],
           ]}

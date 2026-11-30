@@ -125,7 +125,7 @@ export async function join(ctx, ws, user, { via = 'portal', recordedVia = null, 
     values (${id}, ${ws.id}, ${user.id}, ${recordedVia || via}, ${given.answers}, ${given.motivation})
     on conflict (workspace_id, user_id) where status = 'pending' do nothing`;
   await audit(actx, { action: 'membership.request', workspaceId: ws.id, entityKind: 'membership_request', entityId: id, summary: `${user.email} asks to join the portal`, data: { via: recordedVia || via } });
-  await notifyAdmins(ws, { kind: 'membership.request', title: `${user.name || user.email} asks to join the portal`, body: given.motivation || user.email, link: `/settings/members?view=requests&request=${id}`, data: { request_id: id } });
+  await notifyAdmins(ws, { kind: 'membership.request', title: `${user.name || user.email} asks to join the portal`, body: given.motivation || user.email, link: `/portal/users?view=requests&request=${id}`, data: { request_id: id } });
   return joinState(ws, user, null);
 }
 

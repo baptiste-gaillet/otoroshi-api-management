@@ -13,6 +13,7 @@ import { PORTAL_TAGS, PORTAL_VARIABLES } from '../../shared/portal-tags.js';
 import { tr, Tr } from '../../shared/i18n.jsx';
 import { useMetadataFields, useWs } from '../context.jsx';
 import { PageHead } from '../layout.jsx';
+import { PortalUsers, usePendingRequests } from './People.jsx';
 
 // ---------------------------------------------------------------- helpers
 
@@ -1594,7 +1595,7 @@ function SyncSection() {
 
 // ---------------------------------------------------------------- the page
 
-const SECTIONS = ['overview', 'settings', 'design', 'home', 'pages', 'templates', 'navigation', 'styles', 'assets', 'versions', 'sync'];
+const SECTIONS = ['overview', 'users', 'settings', 'design', 'home', 'pages', 'templates', 'navigation', 'styles', 'assets', 'versions', 'sync'];
 
 // `item`: the page of an element of a section — a version of the design
 export function PortalPage({ section = 'overview', item }) {
@@ -1679,8 +1680,11 @@ function PortalEditor({ data, state, section, item }) {
   const parts = partLabels();
   const categories = ws.portal?.categories || [];
 
+  // the people asking to join the portal, counted beside its users
+  const asking = usePendingRequests();
   const tabs = [
     { id: 'overview', label: tr('Overview') },
+    { id: 'users', label: tr('Users'), count: asking || undefined, attention: asking > 0, title: asking ? tr('{0} people asking to join the portal', [asking]) : undefined },
     { id: 'settings', label: tr('Settings') },
     { id: 'design', label: tr('Design') },
     { id: 'home', label: tr('Home') },
@@ -1725,14 +1729,14 @@ function PortalEditor({ data, state, section, item }) {
           </>
         }
       />
-      {managed && (
+      {managed && section !== 'users' && (
         <div className="mb-16">
           <Callout kind="info" title={tr('Managed by {0}', [managed.startsWith('catalog:') ? tr('a remote catalog') : managed])}>
             {tr('The design of this portal has its source elsewhere — the cli or a remote catalog: edit it at its source, the next push or sync brings it here. Publishing and allowing scripts stay operable from the console.')}
           </Callout>
         </div>
       )}
-      {!isAdmin && (
+      {!isAdmin && section !== 'users' && (
         <div className="mb-16">
           <Callout kind="info">{tr('Read only: the administrators of the workspace design the portal and publish it.')}</Callout>
         </div>
@@ -1741,6 +1745,7 @@ function PortalEditor({ data, state, section, item }) {
         <Tabs tabs={tabs} value={section} onChange={go} />
       </div>
       {section === 'overview' && <Overview data={data} dirty={dirty} canPublish={isAdmin} onPublish={() => setPublishing(true)} onPreview={preview} />}
+      {section === 'users' && <PortalUsers />}
       {section === 'settings' && <LiveSettings />}
       {section === 'design' && <DesignSection {...props} base={portalBase} />}
       {section === 'home' && <HomeSection {...props} categories={categories} goDesign={() => go('design')} />}

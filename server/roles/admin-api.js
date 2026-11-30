@@ -400,19 +400,27 @@ r.get('/gateway/unmanaged-apis', async ({ ctx }) => {
 
 // ---------------------------------------------------------------- users (an admin only sees members of its workspaces)
 
-// the people of the installation (an installation admin) or of the workspaces the caller administers,
-// searched (email, name, tags) and paged on the server
+// the accounts of the installation (an installation admin) or of the workspaces the caller administers,
+// searched (email, name, tags) and paged on the server; each with its memberships in those workspaces —
+// the console's, the portal's. ?access=console: the installation administrators and the members of a
+// console; ?access=portal: the users of a portal — a person may be both
 r.get('/users', async ({ ctx, query }) => {
   identity.requireUser(ctx);
   const { limit, offset, q } = pageParams(query, { defaultLimit: 50 });
+  const access = query.get('access') || null;
+  if (access && !identity.SIDES[access]) throw badRequest('access must be console or portal');
   const pattern = q ? likePattern(q.toLowerCase()) : null;
-  const visible = ctx.user.is_admin
-    ? db`true`
-    : db`u.id in (select m.user_id from workspace_members m where m.workspace_id in (select workspace_id from workspace_members where user_id = ${ctx.user.id} and role = 'admin'))`;
+  const mine = ctx.user.is_admin ? db`true` : db`m.workspace_id in (select workspace_id from workspace_members where user_id = ${ctx.user.id} and role = 'admin')`;
+  const visible = ctx.user.is_admin ? db`true` : db`u.id in (select m.user_id from workspace_members m where ${mine})`;
   const matches = db`(${pattern}::text is null or lower(u.email) like ${pattern} or lower(u.name) like ${pattern} or lower(u.tags::text) like ${pattern})`;
+  const member = (roles) => db`exists (select 1 from workspace_members m where m.user_id = u.id and m.role = any(${identity.rolesArray(roles)}::text[]) and ${mine})`;
+  const side = access === 'console' ? db`(u.is_admin or ${member(identity.CONSOLE_ROLES)})` : access === 'portal' ? member(identity.PORTAL_ROLES) : db`true`;
   const [items, [{ total }]] = await Promise.all([
-    db`select u.id, u.email, u.name, u.tags, u.is_admin, u.created_at from users u where ${visible} and ${matches} order by u.email limit ${limit} offset ${offset}`,
-    db`select count(*)::int as total from users u where ${visible} and ${matches}`,
+    db`select u.id, u.email, u.name, u.tags, u.is_admin, u.created_at,
+        coalesce((select json_agg(json_build_object('workspace', w.slug, 'name', w.name, 'role', m.role) order by w.name)
+          from workspace_members m join workspaces w on w.id = m.workspace_id where m.user_id = u.id and ${mine}), '[]') as memberships
+      from users u where ${visible} and ${matches} and ${side} order by u.email limit ${limit} offset ${offset}`,
+    db`select count(*)::int as total from users u where ${visible} and ${matches} and ${side}`,
   ]);
   // a bootstrap administrator is made again at start: it is not deleted from here
   return { items: items.map((u) => ({ ...u, bootstrap: isBootstrapAdmin(u) })), total, limit, offset };
@@ -667,9 +675,10 @@ r.delete('/workspaces/:ws', async ({ ctx, params }) => {
   return { deleted: true };
 });
 
-r.get('/workspaces/:ws/members', async ({ ctx, params }) => {
+// ?side=console: its admins, producers and viewers; ?side=portal: the consumers of its portal
+r.get('/workspaces/:ws/members', async ({ ctx, params, query }) => {
   const c = await ws(ctx, params);
-  const members = await identity.listMembers(c.workspace.id);
+  const members = await identity.listMembers(c.workspace.id, { side: query.get('side') || null });
   // the answers given on the way in, and what the administrators fill, are theirs to read
   if (ctx.user?.is_admin || c.role === 'admin') return members;
   return members.map(({ metadata, ...m }) => m);

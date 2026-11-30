@@ -281,7 +281,7 @@
   },
   {
     "file": "console-ws-members.png",
-    "title": "Workspace settings — members and roles"
+    "title": "Workspace settings — the members of the console: administrators, producers, viewers"
   },
   {
     "file": "console-ws-teams.png",
@@ -318,6 +318,10 @@
   {
     "file": "console-portal-overview.png",
     "title": "Developer portal — the published design, the changes of the draft, publish and preview"
+  },
+  {
+    "file": "console-portal-users.png",
+    "title": "Developer portal — its users: the consumers of the workspace, given the console or not"
   },
   {
     "file": "console-portal-settings.png",
@@ -365,7 +369,7 @@
   },
   {
     "file": "console-membership-requests.png",
-    "title": "Workspace settings — the requests to join the portal, beside the members"
+    "title": "Developer portal — the requests to join the portal, beside its users"
   },
   {
     "file": "console-membership-request.png",
@@ -424,8 +428,8 @@
     "title": "Global settings — workspaces, portal exposure"
   },
   {
-    "file": "console-global-users.png",
-    "title": "Global settings — users"
+    "file": "console-global-accounts.png",
+    "title": "Global settings — accounts: one per person, where each reaches — the console of a workspace, its portal"
   },
   {
     "file": "console-global-auth.png",

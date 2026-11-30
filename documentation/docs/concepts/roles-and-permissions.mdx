@@ -58,8 +58,10 @@ of its teams. A team has **owners** — the person who creates it is one — and
 | Workspace settings — General | — | — | read | ✓ | ✓ |
 | Developer portal — its design (edit, publish, restore, assets) and its settings | — | — | read | ✓ | ✓ |
 | Developer portal — allow scripts on the portal (the warning acknowledged) | — | — | — | ✓ | ✓ |
-| Workspace settings — Members | — | — | read | ✓ | ✓ |
-| Workspace settings — Members: the requests to join the portal, accepted or rejected; the metadata of a member | — | — | — | ✓ | ✓ |
+| Workspace settings — Members: the people of the console | — | — | read | ✓ | ✓ |
+| Workspace settings — Members: add one, choose their role, keep them on the portal only; their metadata | — | — | — | ✓ | ✓ |
+| Developer portal — Users: the people of the portal | — | — | read | ✓ | ✓ |
+| Developer portal — Users: add one, give them the console; their metadata; the requests to join the portal, accepted or rejected | — | — | — | ✓ | ✓ |
 | Developer portal — Settings › New members: approval, questions | — | — | read | ✓ | ✓ |
 | Workspace settings — Teams: create | — | — | ✓ (becomes owner) | ✓ | ✓ |
 | Workspace settings — Teams: rename, choose members | — | — | owners of the team | ✓ | ✓ |
@@ -119,7 +121,8 @@ The console follows the same rights in what it shows, so nobody meets a refusal 
 foreseen:
 
 - a producer sees the workspace settings it may read **read only** (General, Members, Teams,
-  Metadata, Payments), with the reason, and does not see Catalogs nor Export / import;
+  Metadata, Payments) and the users of the portal, with the reason, and does not see Catalogs nor
+  Export / import, nor the requests to join the portal;
 - the members of a team are chosen in the console by its owners and the administrators only;
 - the subscription drawer disables the decisions for who does not manage the API, and shows the
   rotation of a secret to who may see it;

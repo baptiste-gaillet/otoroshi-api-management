@@ -27,7 +27,9 @@ Global flags / env:
 
 Commands:
   whoami
-  users list [--q text]                the people of the installation (an installation administrator's)
+  users list [--console|--portal] [--q text]
+                                       the accounts of the installation (an installation administrator's) and
+                                       where they reach: the console of a workspace, its portal — or both
   users delete <email|id>              a person deleted: their personal applications closed and deleted, their access gone
   email test [<address>]               an email through the transport of the installation (default: to you)
   email deliveries [--q text] [--status sent|failed]   the emails sent, and the ones that failed
@@ -46,7 +48,9 @@ Commands:
   gateway setup                        what the product needs on the gateway, created or repaired:
 ${SETUP_HELP}
   workspaces list
-  members list <ws> [--q text]         the members of a workspace, their roles and their metadata
+  members list <ws> [--console|--portal] [--q text]
+                                       the people of a workspace, their roles and their metadata: the members
+                                       of its console (admin, producer, viewer), the users of its portal
   members requests <ws> [--status pending|accepted|rejected|all] [--q text]
                                        the people who ask to join the portal (default: the ones waiting)
   members show <ws> <request|email>    a request: the answers, the motivation, the earlier requests
@@ -286,8 +290,12 @@ async function main() {
         return console.log(`${r.email} deleted: ${r.applications} application(s), ${r.subscriptions} subscription(s) closed`);
       }
       if (sub && sub !== 'list') throw new Error(`unknown users subcommand ${sub}`);
-      const q = flags.q ? `?q=${encodeURIComponent(flags.q)}` : '';
-      return print((await call('GET', `/users${q}`)).items, [['email', 'email'], ['name', 'name'], ['admin', (u) => (u.is_admin ? (u.bootstrap ? 'bootstrap' : 'yes') : '')], ['id', 'id']]);
+      const q = new URLSearchParams({ limit: '200' });
+      if (flags.q) q.set('q', flags.q);
+      const side = flags.console ? 'console' : flags.portal ? 'portal' : null;
+      if (side) q.set('access', side);
+      const reach = (u, portal) => (u.memberships || []).filter((m) => (m.role === 'consumer') === portal).map((m) => (portal ? m.workspace : `${m.workspace}(${m.role})`)).join(' ');
+      return print((await call('GET', `/users?${q}`)).items, [['email', 'email'], ['name', 'name'], ['admin', (u) => (u.is_admin ? (u.bootstrap ? 'bootstrap' : 'yes') : '')], ['console', (u) => reach(u, false)], ['portal', (u) => reach(u, true)], ['id', 'id']]);
     }
     case 'metrics':
       return process.stdout.write(await call('GET', '/metrics'));
@@ -334,7 +342,8 @@ async function main() {
       const answers = (x) => Object.entries(x.answers || x.metadata || {}).map(([k, v]) => `${k}=${v}`).join(' ');
       if (sub === 'list' || !sub) {
         const q = String(flags.q || '').toLowerCase();
-        const list = (await call('GET', `${ws(a1)}/members`)).filter((m) => !q || `${m.email} ${m.name} ${m.role} ${answers(m)}`.toLowerCase().includes(q));
+        const side = flags.console ? '?side=console' : flags.portal ? '?side=portal' : '';
+        const list = (await call('GET', `${ws(a1)}/members${side}`)).filter((m) => !q || `${m.email} ${m.name} ${m.role} ${answers(m)}`.toLowerCase().includes(q));
         return print(list, [['email', 'email'], ['name', 'name'], ['role', 'role'], ['metadata', answers], ['id', 'id']]);
       }
       if (sub === 'requests') {

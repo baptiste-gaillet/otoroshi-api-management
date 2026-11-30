@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Link, useRouter } from '../../shared/router.jsx';
+import { Link, useQuery, useRouter } from '../../shared/router.jsx';
 import { fmtDate, fmtNumber, fmtRelative } from '../../shared/lib.js';
-import { Badge, Callout, Code, Empty, Field, Icon, Input, Loader, NumberInput, Select, Setting, StatusBadge, Switch, TagsInput, errorMessage, useConfirm, useLoad, useToast } from '../../shared/ui.jsx';
+import { Badge, Callout, Code, Empty, Field, Icon, Input, Loader, NumberInput, Seg, Select, Setting, StatusBadge, Switch, TagsInput, errorMessage, useConfirm, useLoad, useToast } from '../../shared/ui.jsx';
 import { api, useSession } from '../context.jsx';
 import { PageHead } from '../layout.jsx';
 import { ListToolbar, Pager, useLocalPaging, usePaging } from '../../shared/lists.jsx';
@@ -105,9 +105,43 @@ function Workspaces() {
 }
 
 // the people are searched (email, name, tags) and paged on the server
-function Users() {
-  const usersPage = usePaging({ prefix: 'users', size: 25 });
-  const state = useLoad(() => api.get(`/users?${usersPage.query}`), [usersPage.key]);
+// where an account reaches: the console of some workspaces, the portal of others — the same person
+// may be on both sides
+function Access({ u }) {
+  const consoleOf = (u.memberships || []).filter((m) => m.role !== 'consumer');
+  const portalOf = (u.memberships || []).filter((m) => m.role === 'consumer');
+  const some = (list, label) => {
+    const shown = list.slice(0, 3).map(label).join(', ');
+    return list.length > 3 ? `${shown} ${tr('+{0} more', [list.length - 3])}` : shown;
+  };
+  if (!u.is_admin && !consoleOf.length && !portalOf.length) return <span className="faint small">{tr('no workspace')}</span>;
+  return (
+    <div className="col" style={{ gap: 2 }}>
+      {u.is_admin && (
+        <div>
+          <Badge kind="accent">{tr('installation admin')}</Badge>
+        </div>
+      )}
+      {consoleOf.length > 0 && (
+        <div className="small" title={consoleOf.map((m) => `${m.name} (${m.role})`).join(', ')}>
+          <span className="faint">{tr('Console')}</span> {some(consoleOf, (m) => `${m.name} (${tr(m.role)})`)}
+        </div>
+      )}
+      {portalOf.length > 0 && (
+        <div className="small" title={portalOf.map((m) => m.name).join(', ')}>
+          <span className="faint">{tr('Portal')}</span> {some(portalOf, (m) => m.name)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// the accounts of the installation: one per person, a member of a console here, a user of a portal there
+function Accounts() {
+  const usersPage = usePaging({ prefix: 'accounts', size: 25 });
+  const [params, setParams] = useQuery();
+  const access = ['console', 'portal'].includes(params.get('access')) ? params.get('access') : '';
+  const state = useLoad(() => api.get(`/users?${usersPage.query}${access ? `&access=${access}` : ''}`), [usersPage.key, access]);
   const toast = useToast();
   const confirm = useConfirm();
   const { user: me } = useSession();
@@ -131,7 +165,7 @@ function Users() {
   const [f, setF] = useState({ email: '', name: '', password: '', is_admin: false });
   return (
     <div className="col gap-16">
-      <p className="muted small">{tr('Users are global — one record per person, with memberships in several workspaces. Bootstrap administrators come from APIM_BOOTSTRAP_ADMINS.')}</p>
+      <p className="muted small">{tr('An account is a person of the installation — one per person, with memberships in several workspaces: a member of a console here, a user of a portal there. Bootstrap administrators come from APIM_BOOTSTRAP_ADMINS.')}</p>
       <div className="card">
         <div className="card-body row wrap">
           <Input value={f.email} onChange={(v) => setF({ ...f, email: v })} placeholder={tr('email')} />
@@ -151,17 +185,36 @@ function Users() {
               }
             }}
           >
-            {tr('Create user')}
+            {tr('Create account')}
           </button>
         </div>
       </div>
-      <ListToolbar paging={usersPage} placeholder={tr('search people, emails, tags')} onReload={state.reload} loading={state.loading} />
+      <ListToolbar paging={usersPage} placeholder={tr('search people, emails, tags')} onReload={state.reload} loading={state.loading}>
+        <Seg
+          value={access}
+          onChange={(v) => setParams({ access: v || null, accounts_page: null })}
+          options={[
+            { value: '', label: tr('All') },
+            { value: 'console', label: tr('Console') },
+            { value: 'portal', label: tr('Portal') },
+          ]}
+        />
+      </ListToolbar>
       <Loader state={state}>
         {({ items, total }) =>
           items.length ? (
             <div className="card">
               <div className="table-wrap">
                 <table className="table">
+                  <thead>
+                    <tr>
+                      <th>{tr('Account')}</th>
+                      <th>{tr('Access')}</th>
+                      <th>{tr('Tags')}</th>
+                      <th>{tr('Since')}</th>
+                      <th />
+                    </tr>
+                  </thead>
                   <tbody>
                     {items.map((u) => (
                       <tr key={u.id}>
@@ -169,7 +222,9 @@ function Users() {
                           <div className="bold">{u.name}</div>
                           <div className="faint tiny">{u.email}</div>
                         </td>
-                        <td>{u.is_admin && <Badge kind="accent">{tr('installation admin')}</Badge>}</td>
+                        <td>
+                          <Access u={u} />
+                        </td>
                         <td className="small">
                           {(u.tags || []).map((t) => (
                             <span key={t} className="tag" style={{ marginRight: 4 }}>
@@ -177,7 +232,7 @@ function Users() {
                             </span>
                           ))}
                         </td>
-                        <td className="muted small">{fmtRelative(u.created_at)}</td>
+                        <td className="muted small nowrap">{fmtRelative(u.created_at)}</td>
                         <td style={{ textAlign: 'right' }}>
                           <button
                             className="btn ghost sm icon"
@@ -198,7 +253,7 @@ function Users() {
             </div>
           ) : (
             <div className="card">
-              <Empty title={usersPage.q ? tr('No user matches') : tr('No user')} icon="users" />
+              <Empty title={usersPage.q || access ? tr('No account matches') : tr('No account')} icon="users" />
             </div>
           )
         }
@@ -600,10 +655,10 @@ export function AuditExporterPage({ id }) {
 export function GlobalSettingsPage({ tab }) {
   const { navigate } = useRouter();
   const { user } = useSession();
-  const tabs = user.is_admin ? ['workspaces', 'users', 'authentication', 'email', 'audit', 'tokens'] : ['tokens'];
+  const tabs = user.is_admin ? ['workspaces', 'accounts', 'authentication', 'email', 'audit', 'tokens'] : ['tokens'];
   return (
     <div className="page">
-      <PageHead title={tr('Global settings')} sub={tr('Installation-level: workspaces, users, access tokens.')} />
+      <PageHead title={tr('Global settings')} sub={tr('Installation-level: workspaces, accounts, access tokens.')} />
       <div className="tabs mb-16">
         {tabs.map((t) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => navigate(`/settings/${t}`)}>
@@ -612,7 +667,7 @@ export function GlobalSettingsPage({ tab }) {
         ))}
       </div>
       {tab === 'workspaces' && user.is_admin && <Workspaces />}
-      {tab === 'users' && user.is_admin && <Users />}
+      {tab === 'accounts' && user.is_admin && <Accounts />}
       {tab === 'authentication' && user.is_admin && <Authentication />}
       {tab === 'email' && user.is_admin && <EmailTransport />}
       {tab === 'audit' && user.is_admin && <AuditExport />}

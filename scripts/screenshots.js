@@ -379,7 +379,7 @@ async function consoleTour(page) {
 
   for (const [tab, name, title] of [
     ['general', 'console-ws-general', 'Workspace settings — general'],
-    ['members', 'console-ws-members', 'Workspace settings — members and roles'],
+    ['members', 'console-ws-members', 'Workspace settings — the members of the console: administrators, producers, viewers'],
     ['teams', 'console-ws-teams', 'Workspace settings — teams'],
     ['metadata', 'console-ws-metadata', 'Workspace settings — typed metadata fields'],
     ['payments', 'console-ws-payments', 'Workspace settings — payments: the Stripe account the paid plans are sold with, and what Stripe said'],
@@ -407,6 +407,7 @@ async function consoleTour(page) {
   const D = '/backoffice/ws/showcase/portal';
   for (const [section, name, title, edit] of [
     ['', 'console-portal-overview', 'Developer portal — the published design, the changes of the draft, publish and preview'],
+    ['users', 'console-portal-users', 'Developer portal — its users: the consumers of the workspace, given the console or not'],
     ['settings', 'console-portal-settings', 'Developer portal — its settings: languages, signup, new members (approval, questions), identity provider, categories'],
     ['design', 'console-portal-design', 'Developer portal — its design: the mode (default, themed, templates), the texts, the theme'],
     ['home', 'console-portal-home', 'Developer portal — the home written as a template (Markdoc), the tags of the portal beside it', true],
@@ -435,11 +436,11 @@ async function consoleTour(page) {
   await page.keyboard.press('Escape');
 
   // the people who ask to join that portal: its new members wait for approval
-  await go(page, '/backoffice/ws/showcase/settings/members?view=requests');
-  await shot(page, 'console-membership-requests', 'Workspace settings — the requests to join the portal, beside the members', { full: false });
+  await go(page, '/backoffice/ws/showcase/portal/users?view=requests');
+  await shot(page, 'console-membership-requests', 'Developer portal — the requests to join the portal, beside its users', { full: false });
   const waiting = await api(page, '/backoffice/api/workspaces/showcase/membership-requests?status=pending');
   if (waiting?.items?.[0]) {
-    await go(page, `/backoffice/ws/showcase/settings/members?view=requests&request=${waiting.items[0].id}`);
+    await go(page, `/backoffice/ws/showcase/portal/users?view=requests&request=${waiting.items[0].id}`);
     await shot(page, 'console-membership-request', 'A request to join — the answers and the motivation, accepted or rejected with a message', { full: false });
   }
   // a plan with a term: the trial of the showcase, and a subscription running it
@@ -490,7 +491,7 @@ async function consoleTour(page) {
     ['/backoffice/gateway/connection', 'console-gateway-connection', 'Gateway — connection and data exporter'],
     ['/backoffice/gateway/ingestion', 'console-gateway-ingestion', 'Gateway — ingestion: the sampling of the raw path, the pseudonymisation of personal data, the retention of each path'],
     ['/backoffice/settings/workspaces', 'console-global-workspaces', 'Global settings — workspaces, portal exposure'],
-    ['/backoffice/settings/users', 'console-global-users', 'Global settings — users'],
+    ['/backoffice/settings/accounts', 'console-global-accounts', 'Global settings — accounts: one per person, where each reaches — the console of a workspace, its portal'],
     ['/backoffice/settings/authentication', 'console-global-auth', 'Global settings — authentication'],
     ['/backoffice/settings/email', 'console-global-email', 'Global settings — email: the transport of the installation, a test, the emails sent'],
     ['/backoffice/settings/audit', 'console-global-audit-export', 'Global settings — audit trail exporters'],

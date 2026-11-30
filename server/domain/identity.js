@@ -231,6 +231,12 @@ export async function deleteWorkspace(ctx, ws) {
 // the roles of a member of a workspace: admin, producer and viewer in the console — a viewer reads the
 // dashboards and the reports, nothing else —, consumer on the portal
 export const MEMBER_ROLES = ['admin', 'producer', 'viewer', 'consumer'];
+// the two sides of a workspace: its members in the console, the users of its portal
+export const CONSOLE_ROLES = ['admin', 'producer', 'viewer'];
+export const PORTAL_ROLES = ['consumer'];
+export const SIDES = { console: CONSOLE_ROLES, portal: PORTAL_ROLES };
+// the roles of a side, as a postgres array (fixed words: nothing to escape)
+export const rolesArray = (roles) => `{${roles.join(',')}}`;
 
 // a member never waits: a request of theirs still waiting is accepted with them — by whoever adds
 // them, an administrator, an owner of a team —, its answers the metadata of the membership
@@ -255,9 +261,13 @@ export async function membership(workspaceId, userId) {
   return rows[0]?.role || null;
 }
 
-export async function listMembers(workspaceId) {
+// the members of a workspace; with a side, the console's (admin, producer, viewer) or the portal's
+// (consumer)
+export async function listMembers(workspaceId, { side = null } = {}) {
+  if (side && !SIDES[side]) throw badRequest('side must be console or portal');
+  const roles = side ? SIDES[side] : MEMBER_ROLES;
   return db`select u.id, u.email, u.name, u.tags, m.role, m.metadata, m.created_at from workspace_members m
-    join users u on u.id = m.user_id where m.workspace_id = ${workspaceId} order by u.email`;
+    join users u on u.id = m.user_id where m.workspace_id = ${workspaceId} and m.role = any(${rolesArray(roles)}::text[]) order by u.email`;
 }
 
 export async function removeMember(workspaceId, userId) {

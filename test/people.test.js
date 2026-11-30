@@ -33,6 +33,8 @@ const WS = `people-${RUN}`;
 const ROOT = `http://localhost:${config.port}`;
 const DANA = { name: 'Dana', email: `dana-${RUN}@people.test`, password: `dana-${RUN}-secret` };
 const ERIN = { name: 'Erin', email: `erin-${RUN}@people.test`, password: `erin-${RUN}-secret` };
+const FAY = { name: 'Fay', email: `fay-${RUN}@people.test`, password: `fay-${RUN}-secret` };
+const WS2 = `people2-${RUN}`;
 let server;
 const ids = {};
 
@@ -90,11 +92,65 @@ afterAll(async () => {
   try {
     for (const a of (await call('GET', `/workspaces/${WS}/apis`)).body || []) await call('DELETE', `/workspaces/${WS}/apis/${a.id}`);
     await call('DELETE', `/workspaces/${WS}`);
+    await call('DELETE', `/workspaces/${WS2}`);
     await call('DELETE', `/users/${ids.erin}`);
+    if (ids.fay) await call('DELETE', `/users/${ids.fay}`);
   } catch (e) {
     console.error('cleanup', e.message);
   }
   server?.stop(true);
+});
+
+// one account per person, two sides to a workspace: the members of its console (admin, producer,
+// viewer), the users of its portal (consumer) — a role changed moves a person from one to the other
+describe('the console and the portal', () => {
+  const emails = (list) => list.map((m) => m.email).sort();
+
+  test('the members of a workspace by side', async () => {
+    await ok('POST', `/workspaces/${WS}/members`, { ...FAY, role: 'consumer' });
+    ids.fay = (await ok('GET', `/users?q=${encodeURIComponent(FAY.email)}`)).items[0].id;
+    expect(emails(await ok('GET', `/workspaces/${WS}/members?side=console`))).toEqual(expect.arrayContaining([DANA.email, ERIN.email]));
+    expect(emails(await ok('GET', `/workspaces/${WS}/members?side=console`))).not.toContain(FAY.email);
+    expect(emails(await ok('GET', `/workspaces/${WS}/members?side=portal`))).toEqual([FAY.email]);
+    // all of them without a side, as before
+    expect(emails(await ok('GET', `/workspaces/${WS}/members`))).toEqual(expect.arrayContaining([DANA.email, ERIN.email, FAY.email]));
+    expect((await call('GET', `/workspaces/${WS}/members?side=both`)).status).toBe(400);
+    // given the console, Fay leaves the users of the portal; the portal only, she comes back
+    await ok('POST', `/workspaces/${WS}/members`, { user_id: ids.fay, role: 'viewer' });
+    expect(emails(await ok('GET', `/workspaces/${WS}/members?side=portal`))).toEqual([]);
+    expect(emails(await ok('GET', `/workspaces/${WS}/members?side=console`))).toContain(FAY.email);
+    await ok('POST', `/workspaces/${WS}/members`, { user_id: ids.fay, role: 'consumer' });
+    expect(emails(await ok('GET', `/workspaces/${WS}/members?side=portal`))).toEqual([FAY.email]);
+  });
+
+  test('the accounts of the installation by access, with where they reach', async () => {
+    // Fay is also a user of the portal of a second workspace, where nobody else of the test is
+    await ok('POST', '/workspaces', { name: `People two ${RUN}`, slug: WS2 });
+    await ok('POST', `/workspaces/${WS2}/members`, { user_id: ids.fay, role: 'consumer' });
+    const q = `q=${encodeURIComponent(`-${RUN}@people.test`)}`;
+    const portalSide = (await ok('GET', `/users?${q}&access=portal`)).items;
+    expect(emails(portalSide)).toEqual([FAY.email]);
+    expect(portalSide[0].memberships.map((m) => [m.workspace, m.role]).sort()).toEqual([[WS, 'consumer'], [WS2, 'consumer']]);
+    const consoleSide = (await ok('GET', `/users?${q}&access=console`)).items;
+    expect(emails(consoleSide)).toEqual([DANA.email, ERIN.email].sort());
+    expect(consoleSide.find((u) => u.email === ERIN.email).memberships).toEqual([{ workspace: WS, name: `People ${RUN}`, role: 'producer' }]);
+    const all = await ok('GET', `/users?${q}`);
+    expect(all.total).toBe(3);
+    expect((await call('GET', '/users?access=everywhere')).status).toBe(400);
+  });
+
+  test('an administrator of a workspace sees the memberships of its workspaces only', async () => {
+    await ok('POST', `/workspaces/${WS}/members`, { user_id: ids.erin, role: 'admin' });
+    try {
+      const r = await call('GET', `/users?q=${encodeURIComponent(FAY.email)}`, null, ids.erinToken);
+      expect(r.status).toBe(200);
+      // Fay is a user of the portal of the second workspace too: not Erin's to know
+      expect(r.body.items[0].memberships).toEqual([{ workspace: WS, name: `People ${RUN}`, role: 'consumer' }]);
+      expect(emails((await call('GET', `/users?access=portal&q=${encodeURIComponent(`-${RUN}@people.test`)}`, null, ids.erinToken)).body.items)).toEqual([FAY.email]);
+    } finally {
+      await ok('POST', `/workspaces/${WS}/members`, { user_id: ids.erin, role: 'producer' });
+    }
+  });
 });
 
 describe('deleting a person', () => {

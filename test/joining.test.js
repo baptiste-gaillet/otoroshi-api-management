@@ -199,7 +199,7 @@ describe('holding new members for approval', () => {
     expect(await noted('membership.request', ids.ada)).toHaveLength(1);
     expect(await noted('membership.request', ids.bob)).toHaveLength(0);
     const [n] = await noted('membership.request', ids.ada);
-    expect(n).toMatchObject({ face: 'console', link: `/settings/members?view=requests&request=${ids.danaRequest}` });
+    expect(n).toMatchObject({ face: 'console', link: `/portal/users?view=requests&request=${ids.danaRequest}` });
   });
 
   test('no second request while one waits', async () => {

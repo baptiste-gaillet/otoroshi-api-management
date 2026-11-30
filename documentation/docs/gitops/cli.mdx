@@ -35,7 +35,7 @@ The same commands, three ways:
 | Command | |
 |---|---|
 | `whoami` | the user behind the token |
-| `users list [--q text]` | the people of the installation (an installation administrator's) |
+| `users list [--console\|--portal] [--q text]` | the accounts of the installation (an installation administrator's) and where they reach: the console of a workspace, its portal — or both |
 | `webhooks list\|add\|delete\|secret\|rotate\|test <ws> [<id>]` | the [webhooks](../webhooks.mdx) of a workspace; `add --url u [--name n] [--types a,b]` prints its secret once |
 | `webhooks deliveries\|redeliver\|recover <ws> <id> …` | its deliveries (`--status`, `--q`), one replayed (`<delivery>`), the failed since a date (`--since`) |
 | `messages list\|show\|reply\|close\|reopen <ws> [<id>]` | the [conversations](../messages.mdx) of the portal one answers; `list --status open`, `reply --text t` or `-f text.md` |
@@ -47,7 +47,7 @@ The same commands, three ways:
 | `reports usage <ws> [--period p \| --from d --to d] [--by g] [--split s] [--compare] [-o xlsx\|csv --out file]` | a [usage report](../reports.mdx): a table, json, yaml, or a spreadsheet or CSV written to a file |
 | `gateway setup [--only key,exporter,console,portals,tls] [--dry-run] [--admin-client-id id --admin-client-secret s] [--product-url u] [--exporter-url u] [--console-host h] [--console-auth-module id] [--portal-host h] [--client-auth Want\|Need] [--rotate-key]` | the [setup of the gateway](../gateway/setup.mdx), through the admin API |
 | `workspaces list` | |
-| `members list <ws> [--q text]` | the members of a workspace, their roles and their metadata |
+| `members list <ws> [--console\|--portal] [--q text]` | the people of a workspace, their roles and their metadata: the members of its console (admin, producer, viewer), the users of its portal |
 | `members requests <ws> [--status pending\|accepted\|rejected\|all] [--q text]` | the people who ask to [join the portal](../developer-portal.mdx#joining-the-portal) — the ones waiting by default |
 | `members show <ws> <request\|email>` | a request: the answers, the motivation, the earlier requests of the person |
 | `members accept\|reject <ws> <request\|email> [--message m] [--never]` | the decision, told to the person; rejected, they may ask again after the delay of the portal, or `--never` |

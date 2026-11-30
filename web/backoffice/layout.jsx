@@ -49,7 +49,9 @@ function SearchPalette({ onClose }) {
           { kind: 'page', name: tr('APIs'), to: `/ws/${ws}/apis` },
           { kind: 'page', name: tr('Applications'), to: `/ws/${ws}/applications` },
           { kind: 'page', name: tr('Subscriptions to review'), to: `/ws/${ws}/subscriptions?status=pending` },
-          { kind: 'page', name: tr('Requests to join the portal'), to: `/ws/${ws}/settings/members?view=requests` },
+          { kind: 'page', name: tr('Requests to join the portal'), to: `/ws/${ws}/portal/users?view=requests` },
+          { kind: 'page', name: tr('Users of the developer portal'), to: `/ws/${ws}/portal/users` },
+          { kind: 'page', name: tr('Members of the workspace'), to: `/ws/${ws}/settings/members` },
           { kind: 'page', name: tr('Observability'), to: `/ws/${ws}/observability` },
           { kind: 'page', name: tr('Audit'), to: `/ws/${ws}/audit` },
           { kind: 'page', name: tr('Workspace settings'), to: `/ws/${ws}/settings` },
@@ -439,7 +441,7 @@ export function Layout({ children }) {
                 {tr('Messages')}
               </NavLink>
             )}
-            <NavLink to={`/ws/${ws}/portal`} icon="globe">
+            <NavLink to={`/ws/${ws}/portal`} icon="globe" count={asking} countTitle={tr('{0} people asking to join the portal', [asking])}>
               {tr('Developer portal')}
             </NavLink>
             <NavLink to={`/ws/${ws}/observability`} icon="chart">
@@ -451,7 +453,7 @@ export function Layout({ children }) {
             <NavLink to={`/ws/${ws}/audit`} icon="audit">
               {tr('Audit')}
             </NavLink>
-            <NavLink to={`/ws/${ws}/settings`} icon="settings" count={asking} countTitle={tr('{0} people asking to join the portal', [asking])}>
+            <NavLink to={`/ws/${ws}/settings`} icon="settings">
               {tr('Workspace settings')}
             </NavLink>
           </>

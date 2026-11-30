@@ -1,10 +1,10 @@
 ---
 sidebar_position: 1
-title: Workspaces, teams and users
-description: The tenant is a workspace, teams own APIs and applications, users are global.
+title: Workspaces, teams and accounts
+description: The tenant is a workspace, teams own APIs and applications, accounts are global — the members of a console, the users of a portal.
 ---
 
-# Workspaces, teams and users
+# Workspaces, teams and accounts
 
 ## Workspaces
 
@@ -20,27 +20,51 @@ location of the gateway. Tenancy lives in the product.
 - On the **portal**, it is read from the URL — never from a session, because an anonymous visitor
   has none and an API URL must mean the same thing to everyone.
 
-## Users
+## Accounts, members and users
 
-Users are **global**: one record per person, with memberships in several workspaces. A membership
-carries a role:
+An **account** is a person of the installation: **global**, one per person, with memberships in
+several workspaces. A membership carries a role, and the role puts the person on one side of the
+workspace — its console, or its portal:
 
-| Role | Can |
-|---|---|
-| `admin` | everything in the workspace: settings, members, portal, catalogs, metadata fields |
-| `producer` | create APIs, and manage the APIs of the teams they belong to (or with no team) |
-| `viewer` | read the dashboards of usage and the [reports](../reports.mdx) in the console, nothing else — the people of the business |
-| `consumer` | use the developer portal; no access to the console |
+| Side | Role | Can |
+|---|---|---|
+| console | `admin` | everything in the workspace: settings, members, portal, catalogs, metadata fields |
+| console | `producer` | create APIs, and manage the APIs of the teams they belong to (or with no team) |
+| console | `viewer` | read the dashboards of usage and the [reports](../reports.mdx) in the console, nothing else — the people of the business |
+| portal | `consumer` | use the developer portal; no access to the console |
+
+- The **members** of a workspace are the people of its console: **Workspace settings › Members**,
+  where its administrators add them, choose their role, or keep one of them on the portal only
+  (`GET …/members?side=console`, `otoroshi-apim members list <ws> --console`).
+- The **users** of its portal are its consumers: **Developer portal › Users**, beside the requests of
+  the people who [ask to join it](../developer-portal.mdx#joining-the-portal); an administrator adds one
+  there — who never waits for approval —, or gives one the console, as an administrator, a producer or
+  a viewer (`GET …/members?side=portal`, `otoroshi-apim members list <ws> --portal`).
+
+A role changed moves the person from one list to the other; their applications and subscriptions stay.
+A member of the console signs in on the portal too.
+
+![The users of a portal, beside the requests to join it: each one given the console, as an administrator, a producer or a viewer](/img/screens/console-portal-users.png)
 
 A membership carries its **metadata** too — the member fields of the workspace: what the person
 answered when they [joined the portal](../developer-portal.mdx#joining-the-portal), and what the
 administrators fill. It is the administrators' to read: a producer lists the members without it. A person who signs up on a portal becomes a consumer at once, or once an
 administrator accepts them when the portal holds its new members for approval.
 
+**Global settings › Accounts** lists every account of the installation and where it reaches: the
+installation administrators, the console of which workspaces with which role, the portal of which.
+Filtered on **Console** — the installation administrators and the members of a console — or on
+**Portal** — the users of a portal —, a person who is both shows in both (`GET /api/users?access=console`
+or `?access=portal`, each account with its `memberships`; `otoroshi-apim users list --console` or
+`--portal`).
+
+![Global settings › Accounts: where each account reaches, the console of some workspaces, the portal of others](/img/screens/console-global-accounts.png)
+
 **Installation administrators** (`APIM_BOOTSTRAP_ADMINS`, or created with *admin* in Global
-settings) can do everything everywhere. Who sees what, screen by screen:
-[Who sees what in the console](./roles-and-permissions.mdx). An administrator only sees the users who are members of
-its own workspaces: a shared installation does not reveal that an email exists elsewhere.
+settings › Accounts) can do everything everywhere. Who sees what, screen by screen:
+[Who sees what in the console](./roles-and-permissions.mdx). An administrator only sees the accounts of its own
+workspaces, and their memberships there: a shared installation does not reveal that an email exists
+elsewhere, nor where else a person goes.
 
 Users signing in with an identity provider are created on their first login, with no workspace —
 an administrator adds them, or the portal of a workspace makes them consumers (see
@@ -49,7 +73,7 @@ an administrator adds them, or the portal of a workspace makes them consumers (s
 ### Deleting a person
 
 Someone leaves, or asks to be forgotten: an installation administrator deletes the person —
-**Global settings › Users**, the bin of their row; `DELETE /api/users/<id or email>`;
+**Global settings › Accounts**, the bin of their row; `DELETE /api/users/<id or email>`;
 `otoroshi-apim users delete <email>`. What goes with them:
 
 - their **personal applications** — the ones a consumer makes on a portal, in their personal team: the
