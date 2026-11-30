@@ -111,11 +111,31 @@ mise run image           # the production image
 
 ## A release
 
-The version of `package.json`, its section in `CHANGELOG.md` written by hand, then a tag
-`v<version>`: the `release` workflow publishes the executables, the documentation as a zip and their
-checksums on the GitHub release — its notes are the section of `CHANGELOG.md`, a pre-release while
-in `0.x` —, and the image on the GitHub container registry. Run by hand, the workflow builds
-everything and publishes nothing.
+Its notes first, written by hand: the section `## Unreleased` of `CHANGELOG.md` renamed
+`## <version> — …`, a summary, what it needs, what changes, what is fixed, its known limitations and
+how to upgrade (the sections of the previous releases are the model). Then:
+
+```bash
+mise run release 0.3.0 --dry-run   # what it would do: the files changed, the commit, the tag
+mise run release 0.3.0             # bump, check, commit, tag
+git push --atomic origin main v0.3.0
+```
+
+The script (`scripts/release.js`) refuses a version that does not come after the current one, a
+branch other than `main` or behind `origin/main`, changes not committed besides `CHANGELOG.md` (the
+notes go into the commit of the release), a tag that exists, a version without notes or notes left
+under `Unreleased`. It writes the version wherever the repository names it — `package.json`, the
+Helm chart, the README, the overview, the quickstart, the Kubernetes install —, runs `check`,
+`test:unit`, `build:binary` (the executable has to say the new version) and `docs:build`, then commits
+`Release <version>: <the summary of its notes>` and tags `v<version>`. A check that fails puts the
+version back and commits nothing. `--push` pushes `main` and the tag at once. A page reworded without
+the version fails the unit tests (`test/release.test.js`): the list of the places is at the top of
+the script.
+
+The tag starts the `release` workflow: it publishes the executables, the documentation as a zip and
+their checksums on the GitHub release — its notes are the section of `CHANGELOG.md`, a pre-release
+while in `0.x` —, and the image on the GitHub container registry (`<version>`, `<major>.<minor>`,
+`latest`). Run by hand, the workflow builds everything and publishes nothing.
 
 A migration that shipped in a release is never edited: a change is a new migration, so that an
 installation upgrades in place.

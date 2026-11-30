@@ -161,7 +161,7 @@ run = "bun test"
 
 [tasks."test:unit"]
 description = "Run the unit tests only (no infrastructure)"
-run = "bun test test/config.test.js test/model.test.js test/derived.test.js test/auth.test.js test/catalogs.test.js test/portal-exposure.test.js test/kubernetes-manifests.test.js test/stripe.test.js test/ingest-policy.test.js test/metrics-format.test.js test/kept.test.js"
+run = "bun test test/config.test.js test/model.test.js test/derived.test.js test/auth.test.js test/catalogs.test.js test/portal-exposure.test.js test/kubernetes-manifests.test.js test/stripe.test.js test/ingest-policy.test.js test/metrics-format.test.js test/kept.test.js test/release.test.js"
 
 [tasks."test:e2e"]
 description = "Run the reference catalogue test against the real gateway (needs the stack)"
@@ -206,6 +206,13 @@ run = "npm run serve"
 [tasks.screenshots]
 description = "Capture every screen of the console and the portal and regenerate the screens tour page (needs the stack with demo data, and chromium)"
 run = "bun run screenshots"
+
+# ─── Release ─────────────────────────────────────────────────────────
+
+[tasks.release]
+description = "Prepare a release, its notes written in CHANGELOG.md: the version written wherever the repository names it, checked (syntax, unit tests, the executable, the documentation), committed and tagged v<version>; --push publishes it (e.g. mise run release 0.3.0 --dry-run)"
+run = "bun scripts/release.js"
+raw = true
 
 # ─── Tools ───────────────────────────────────────────────────────────
 

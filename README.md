@@ -214,7 +214,7 @@ the product's model. The ones still open are the documentation's **known limitat
 | `docker/` | the development stack |
 | `deploy/` | the Helm chart and the Kubernetes manifests |
 | `documentation/` | the user documentation (Docusaurus) |
-| `scripts/` | the demo data, the screens tour and the tutorial captures, the executable's build, the checks |
+| `scripts/` | the demo data, the screens tour and the tutorial captures, the executable's build, the checks, a release |
 | `examples/` | declarative api documents, a remote catalog |
 
 ## Licence
