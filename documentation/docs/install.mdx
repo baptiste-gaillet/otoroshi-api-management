@@ -370,17 +370,80 @@ turn them on ([email](./concepts/applications-and-subscriptions.mdx#by-email)). 
 Email** sets it — its secrets sealed at rest —, the variables give the values it does not set. Off by
 default: nothing is sent.
 
+Two variables for every transport:
+
 | Variable | Default | Meaning |
 |---|---|---|
-| `APIM_EMAIL_TRANSPORT` | `none` | `smtp`, `mailgun`, `mailjet`, `sendgrid`, or `log` (written to the log of the product, for development) |
-| `APIM_EMAIL_FROM` | — | the sender of every email: `API portal <no-reply@example.com>` |
-| `APIM_EMAIL_SMTP_HOST` / `APIM_EMAIL_SMTP_PORT` | — / `587` | the SMTP server |
+| `APIM_EMAIL_TRANSPORT` | `none` | the transport: `smtp`, `mailgun`, `mailjet`, `sendgrid`, or `log` (written to the log of the product, for development) |
+| `APIM_EMAIL_FROM` | — | **required**: the sender of every email, `API portal <no-reply@example.com>` |
+
+Then the variables of the transport chosen — the others are not read.
+
+#### SMTP
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APIM_EMAIL_SMTP_HOST` | — | **required**: the SMTP server |
+| `APIM_EMAIL_SMTP_PORT` | `587` | its port |
 | `APIM_EMAIL_SMTP_SECURITY` | `starttls` | `starttls` (required), `tls` (from the start, port 465), `none` (a relay of a local network only) |
 | `APIM_EMAIL_SMTP_USER` / `APIM_EMAIL_SMTP_PASSWORD` | — | its account, when it asks for one |
-| `APIM_EMAIL_API_KEY` | — | the API key of Mailgun, Mailjet or SendGrid |
-| `APIM_EMAIL_API_SECRET` | — | the secret key of Mailjet |
-| `APIM_EMAIL_DOMAIN` / `APIM_EMAIL_REGION` | — / `us` | the sending domain of Mailgun, and its region (`us` or `eu`) |
-| `APIM_EMAIL_API_BASE` | the provider's | another address for the API of the provider (a proxy) |
+
+```bash
+APIM_EMAIL_TRANSPORT=smtp
+APIM_EMAIL_FROM="API portal <no-reply@example.com>"
+APIM_EMAIL_SMTP_HOST=smtp.example.com
+APIM_EMAIL_SMTP_USER=apim
+APIM_EMAIL_SMTP_PASSWORD=…
+```
+
+#### Mailgun
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APIM_EMAIL_API_KEY` | — | **required**: the API key of the Mailgun account |
+| `APIM_EMAIL_DOMAIN` | — | **required**: the sending domain declared at Mailgun, `mg.example.com` |
+| `APIM_EMAIL_REGION` | `us` | the region of the account: `us` or `eu` |
+| `APIM_EMAIL_API_BASE` | the region's | another address for its API (a proxy) |
+
+```bash
+APIM_EMAIL_TRANSPORT=mailgun
+APIM_EMAIL_FROM="API portal <no-reply@mg.example.com>"
+APIM_EMAIL_API_KEY=…
+APIM_EMAIL_DOMAIN=mg.example.com
+APIM_EMAIL_REGION=eu
+```
+
+#### Mailjet
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APIM_EMAIL_API_KEY` | — | **required**: the API key of the Mailjet account |
+| `APIM_EMAIL_API_SECRET` | — | **required**: its secret key |
+| `APIM_EMAIL_API_BASE` | `https://api.mailjet.com` | another address for its API (a proxy) |
+
+```bash
+APIM_EMAIL_TRANSPORT=mailjet
+APIM_EMAIL_FROM="API portal <no-reply@example.com>"
+APIM_EMAIL_API_KEY=…
+APIM_EMAIL_API_SECRET=…
+```
+
+#### SendGrid
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APIM_EMAIL_API_KEY` | — | **required**: an API key of the SendGrid account, allowed to send mail |
+| `APIM_EMAIL_API_BASE` | `https://api.sendgrid.com` | another address for its API (a proxy) |
+
+```bash
+APIM_EMAIL_TRANSPORT=sendgrid
+APIM_EMAIL_FROM="API portal <no-reply@example.com>"
+APIM_EMAIL_API_KEY=…
+```
+
+The sender has to be allowed by the provider: a verified domain or address at Mailgun, Mailjet and
+SendGrid. The passwords and keys are secrets: in a Kubernetes installation they go in a `Secret`
+([the variables without a value of their own](./install-kubernetes.mdx#the-variables-without-a-value-of-their-own)).
 
 **Send a test email** checks the transport; the emails sent, and the ones that failed with what the
 transport answered, are listed beside it.
