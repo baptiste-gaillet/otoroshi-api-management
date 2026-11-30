@@ -161,7 +161,7 @@ run = "bun test"
 
 [tasks."test:unit"]
 description = "Run the unit tests only (no infrastructure)"
-run = "bun test test/config.test.js test/model.test.js test/derived.test.js test/auth.test.js test/catalogs.test.js test/portal-exposure.test.js test/kubernetes-manifests.test.js test/stripe.test.js test/ingest-policy.test.js test/metrics-format.test.js test/kept.test.js test/release.test.js test/declared-file.test.js"
+run = "bun test test/config.test.js test/model.test.js test/derived.test.js test/auth.test.js test/catalogs.test.js test/portal-exposure.test.js test/kubernetes-manifests.test.js test/stripe.test.js test/ingest-policy.test.js test/metrics-format.test.js test/kept.test.js test/release.test.js test/declared-file.test.js test/config-file.test.js"
 
 [tasks."test:e2e"]
 description = "Run the reference catalogue test against the real gateway (needs the stack)"

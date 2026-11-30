@@ -109,6 +109,13 @@ mise run build:binaries  # linux and macOS, x64 and arm64
 mise run image           # the production image
 ```
 
+The executable is compiled without the defaults of Bun that read a `.env` or a `bunfig.toml` of the
+directory it starts in (`--no-compile-autoload-dotenv`, `--no-compile-autoload-bunfig` in
+`scripts/build-binary.js`): its configuration is the environment, and the file named by `--config` or
+`APIM_CONFIG_FILE` (`server/config-file.js`). A variable the server comes to read is added to
+`VARIABLES` there — `test/config-file.test.js` fails otherwise. The development stack itself runs
+`bun` from the clone, with the variables of `mise.toml`.
+
 ## A release
 
 Its notes first, written by hand: the section `## Unreleased` of `CHANGELOG.md` renamed

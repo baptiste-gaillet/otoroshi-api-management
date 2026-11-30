@@ -63,7 +63,12 @@ mkdirSync(OUT, { recursive: true });
 for (const target of targets) {
   const outfile = join(OUT, target ? `otoroshi-apim-${target.replace(/^bun-/, '')}` : 'otoroshi-apim');
   const started = Date.now();
-  const proc = Bun.spawnSync(['bun', 'build', '--compile', '--minify', '--sourcemap', ...(target ? [`--target=${target}`] : []), entry, '--outfile', outfile], { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' });
+  // nothing read by itself at start — a .env or a bunfig.toml of the directory —: the configuration file
+  // is said explicitly, --config or APIM_CONFIG_FILE (server/config-file.js)
+  const proc = Bun.spawnSync(
+    ['bun', 'build', '--compile', '--no-compile-autoload-dotenv', '--no-compile-autoload-bunfig', '--minify', '--sourcemap', ...(target ? [`--target=${target}`] : []), entry, '--outfile', outfile],
+    { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' }
+  );
   if (proc.exitCode !== 0) {
     console.error(proc.stdout.toString(), proc.stderr.toString());
     process.exit(proc.exitCode || 1);

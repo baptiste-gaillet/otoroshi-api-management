@@ -165,6 +165,7 @@ mise run build:binaries        # dist/bin/otoroshi-apim-{linux,darwin}-{x64,arm6
 
 ```bash
 otoroshi-apim                  # the server, with the roles of APIM_ROLES — or: otoroshi-apim serve
+otoroshi-apim --config apim.toml       # the same, its configuration from a file
 otoroshi-apim setup …          # what the product needs on the gateway, given an Otoroshi admin key
 otoroshi-apim version
 otoroshi-apim apis list default        # the command line
@@ -186,6 +187,10 @@ unprivileged user. Its entry point is the executable, `serve` by default:
 ```bash
 # apim.env: the minimal configuration above, one variable per line
 docker run -p 9000:9000 --env-file apim.env ghcr.io/cloud-apim/otoroshi-api-management
+
+# or a configuration file mounted, a .env or a TOML (configuration file, below)
+docker run -p 9000:9000 -v $PWD/apim.toml:/etc/otoroshi-apim/apim.toml:ro \
+  -e APIM_CONFIG_FILE=/etc/otoroshi-apim/apim.toml ghcr.io/cloud-apim/otoroshi-api-management
 
 # the same image, for the setup of the gateway or a command of the cli
 docker run --rm --env-file apim.env \
@@ -260,9 +265,69 @@ server — are in its draft, in every snapshot and in their exports: give a **va
 
 ## Configuration
 
-Installation-level settings come from the environment. Everything per workspace lives in the
-database. The gateway connection and the console authentication can also be edited later from the
-console (*Gateway* and *Global settings*); stored values take precedence.
+Installation-level settings come from the environment — or from a [configuration
+file](#a-configuration-file) named explicitly. Everything per workspace lives in the database. The
+gateway connection and the console authentication can also be edited later from the console
+(*Gateway* and *Global settings*); stored values take precedence.
+
+### A configuration file
+
+The variables below can be written in a file, named when the product starts — never found by itself:
+the executable reads no `.env` nor `bunfig.toml` of its directory.
+
+| | |
+|---|---|
+| `otoroshi-apim serve --config <file>` | the file of the server — `setup` and `health` take it too |
+| `APIM_CONFIG_FILE` | the same, from the environment: a container, a service of systemd |
+
+Two forms, by the name of the file:
+
+- **`*.toml`** — TOML. A key is a variable, `APIM_PUBLIC_URL`, or its path: the keys and tables joined
+  by `_`, in capitals, `APIM_` before it unless it starts with `APIM_` or `OTOROSHI_` —
+  `public_url`, `[database] url` is `APIM_DATABASE_URL`, `[otoroshi] client_id` is
+  `OTOROSHI_CLIENT_ID`. A list is joined by commas, a number or a boolean is written as such.
+- **Any other** — a `.env`: `KEY=value`, one per line; `#` for a comment; `'single'` or `"double"`
+  quotes, `\n` in the latter; `export ` before a line is read too.
+
+**A variable already set in the environment is kept**: a container, a `Secret` of Kubernetes or a
+shell change one value of the file without editing it. **A name the product does not read refuses
+the start**, with the variable it probably meant — `[database] analytics_url` is
+`APIM_DATABASE_ANALYTICS_URL`, which does not exist: `APIM_ANALYTICS_DATABASE_URL?`. Then the
+configuration is checked as any: a production start that misses a variable is refused, naming them all.
+
+```toml
+# apim.toml — otoroshi-apim serve --config apim.toml
+public_url = "https://apim.example.com"
+roles = ["api", "backoffice", "portal", "ingester"]
+admin_token = "…"
+ingest_token = "…"
+secrets_key = "…"
+bootstrap_admins = ["you@example.com"]
+
+[database]
+url = "postgres://apim:…@db.internal:5432/apim"
+
+[analytics_database]
+url = "postgres://apim:…@db.internal:5432/apim_analytics"
+
+[otoroshi]
+url = "http://otoroshi.internal:8080"
+host = "otoroshi-api.oto.tools"
+client_id = "…"
+client_secret = "…"
+```
+
+```bash
+# apim.env — otoroshi-apim serve --config apim.env
+APIM_PUBLIC_URL=https://apim.example.com
+APIM_DATABASE_URL=postgres://apim:…@db.internal:5432/apim
+OTOROSHI_CLIENT_SECRET="…"   # a secret here, or in the environment: the environment wins
+```
+
+The [global settings the installation declares](#global-settings-declared-by-the-installation) — the
+email transport, the sign-in to the console, the audit exporters, the ingestion policy — are a file of
+their own, `APIM_SETTINGS_FILE`: the configuration starts the product, those settings are what the
+console would otherwise hold.
 
 ### Server
 

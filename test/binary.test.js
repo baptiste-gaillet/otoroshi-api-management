@@ -94,4 +94,36 @@ describe.skipIf(!built)('the executable', () => {
     expect(setup.code).toBe(1);
     expect(setup.err).toContain('APIM_ADMIN_TOKEN has the value of the development stack');
   });
+
+  test('its configuration from a file said explicitly — a .env or a TOML —, never one found by itself', async () => {
+    const bare = { PATH: process.env.PATH, HOME: process.env.HOME, APIM_PORT: '9119' };
+    const start = async (env, ...args) => {
+      const proc = Bun.spawn([BIN, ...args], { cwd, env, stdout: 'pipe', stderr: 'pipe' });
+      const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+      return { out, err, code };
+    };
+    // a .env in its directory: read by nothing
+    await Bun.write(join(cwd, '.env'), 'APIM_ADMIN_TOKEN=from-a-dotenv-nobody-named\n');
+    const implicit = await start(bare, 'serve');
+    expect(implicit.err).toContain('APIM_ADMIN_TOKEN is missing');
+    // named: read — --config, or APIM_CONFIG_FILE; the environment kept where it sets a variable
+    await Bun.write(join(cwd, 'apim.env'), 'APIM_ADMIN_TOKEN=from-the-file\nAPIM_INGEST_TOKEN=from-the-file\n');
+    const named = await start({ ...bare, APIM_INGEST_TOKEN: 'from-the-environment' }, 'serve', '--config', 'apim.env');
+    expect(named.out).toContain('configuration read from apim.env: 1 variable(s)');
+    expect(named.err).not.toContain('APIM_ADMIN_TOKEN is missing');
+    expect(named.err).toContain('APIM_PUBLIC_URL is missing');
+    await Bun.write(join(cwd, 'apim.toml'), 'public_url = "https://apim.example.com"\n[database]\nurl = "postgres://x/apim"\n');
+    const toml = await start({ ...bare, APIM_CONFIG_FILE: 'apim.toml' });
+    expect(toml.err).not.toContain('APIM_PUBLIC_URL is missing');
+    expect(toml.err).not.toContain('APIM_DATABASE_URL is missing');
+    expect(toml.err).toContain('APIM_ADMIN_TOKEN is missing');
+    // a name the product does not read: refused, with the one it probably meant
+    await Bun.write(join(cwd, 'typo.toml'), 'publc_url = "https://apim.example.com"\n');
+    const typo = await start(bare, '--config', 'typo.toml');
+    expect(typo.code).toBe(1);
+    expect(typo.err).toContain('APIM_PUBLC_URL is not a variable of the product — APIM_PUBLIC_URL?');
+    // the setup reads it too, its own arguments kept
+    const setup = await start(bare, 'setup', '--config', 'apim.env', '--dry-run');
+    expect(setup.err).not.toContain('APIM_ADMIN_TOKEN is missing');
+  });
 });

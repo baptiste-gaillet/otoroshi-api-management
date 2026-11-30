@@ -131,14 +131,15 @@ Checks
 ```
 
 The last line is expected: nothing has called the gateway yet. Then start the product, in a terminal
-of its own — it makes the tables of its databases at start:
+of its own, its [configuration from the file](./install.mdx#a-configuration-file) — it makes the
+tables of its databases at start:
 
 ```bash
-set -a; . ./apim.env; set +a
-./otoroshi-apim
+./otoroshi-apim serve --config apim.env
 ```
 
 ```text
+[apim] configuration read from apim.env: 14 variable(s), the environment kept where it sets one
 [apim] bootstrap admin created: admin@example.com
 [apim] bootstrap workspace created: default
 [apim] listening on http://localhost:9000/ with roles: ingester, api, backoffice, portal

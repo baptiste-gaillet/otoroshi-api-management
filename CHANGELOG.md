@@ -28,6 +28,11 @@ The notes of each release: the section of a version is the body of its GitHub re
   catalog, Kubernetes) —; a draft does not move to another domain; an API made before on another
   domain is not published until its domain changes. None: any domain, as before. A migration of the
   database. `otoroshi-apim workspaces domains <ws>` prints or sets them.
+- **A configuration file, said explicitly**: `otoroshi-apim serve --config apim.toml` — or
+  `apim.env`, or `APIM_CONFIG_FILE` —, `setup` and `health` too. A `.env`, or a TOML whose keys are
+  the variables or their paths (`[database] url` is `APIM_DATABASE_URL`). A variable set in the
+  environment is kept; a name the product does not read refuses the start, with the one it probably
+  meant. The executable no longer reads by itself a `.env` or a `bunfig.toml` found in its directory.
 - **Global settings declared by the installation** — `globalSettings` in the Helm chart, a
   `settings.yaml` in a Kustomize overlay, or a file, `APIM_SETTINGS_FILE`: the email transport, the sign-in to the console, the audit exporters, the
   ingestion policy, each optional. A section declared is the installation's: read only in the

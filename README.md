@@ -52,6 +52,7 @@ Kubernetes** the Helm chart (`deploy/helm`, every value described) and the Kusto
 (`deploy/kubernetes`):
 
 ```sh
+otoroshi-apim serve --config apim.toml     # its configuration from a file, a TOML or a .env
 helm install apim deploy/helm/otoroshi-api-management -n apim --create-namespace -f values.yaml
 ```
 
