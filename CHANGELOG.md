@@ -8,8 +8,7 @@ The notes of each release: the section of a version is the body of its GitHub re
 - **The console and the portal apart.** The members of a workspace — its administrators, producers
   and viewers — in **Workspace settings › Members**; the users of its portal — its consumers — in a
   tab of their own, **Developer portal › Users**, beside the requests to join the portal, counted
-  beside the portal in the navigation. From one to the other: a user of the portal given the console,
-  a member kept on the portal only, their applications kept. The earlier links lead there.
+  beside the portal in the navigation. The earlier links lead there.
   **Global settings › Accounts**, formerly Users: an account per person, and where each reaches —
   the console of which workspaces, with which role, the portal of which —, filtered on the console or
   the portal. In the admin API, `GET …/members?side=console|portal` and `GET /users?access=console|portal`,

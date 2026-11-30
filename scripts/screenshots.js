@@ -407,7 +407,7 @@ async function consoleTour(page) {
   const D = '/backoffice/ws/showcase/portal';
   for (const [section, name, title, edit] of [
     ['', 'console-portal-overview', 'Developer portal — the published design, the changes of the draft, publish and preview'],
-    ['users', 'console-portal-users', 'Developer portal — its users: the consumers of the workspace, given the console or not'],
+    ['users', 'console-portal-users', 'Developer portal — its users: the consumers of the workspace, beside the requests to join it'],
     ['settings', 'console-portal-settings', 'Developer portal — its settings: languages, signup, new members (approval, questions), identity provider, categories'],
     ['design', 'console-portal-design', 'Developer portal — its design: the mode (default, themed, templates), the texts, the theme'],
     ['home', 'console-portal-home', 'Developer portal — the home written as a template (Markdoc), the tags of the portal beside it', true],

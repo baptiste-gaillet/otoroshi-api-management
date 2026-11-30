@@ -34,17 +34,20 @@ workspace — its console, or its portal:
 | portal | `consumer` | use the developer portal; no access to the console |
 
 - The **members** of a workspace are the people of its console: **Workspace settings › Members**,
-  where its administrators add them, choose their role, or keep one of them on the portal only
-  (`GET …/members?side=console`, `otoroshi-apim members list <ws> --console`).
+  where its administrators add them and choose their role (`GET …/members?side=console`,
+  `otoroshi-apim members list <ws> --console`).
 - The **users** of its portal are its consumers: **Developer portal › Users**, beside the requests of
   the people who [ask to join it](../developer-portal.mdx#joining-the-portal); an administrator adds one
-  there — who never waits for approval —, or gives one the console, as an administrator, a producer or
-  a viewer (`GET …/members?side=portal`, `otoroshi-apim members list <ws> --portal`).
+  there, who never waits for approval (`GET …/members?side=portal`, `otoroshi-apim members list <ws>
+  --portal`).
 
-A role changed moves the person from one list to the other; their applications and subscriptions stay.
-A member of the console signs in on the portal too.
+The two lists are kept apart. A member of the console signs in on the portal too, and is not added as
+a user of the portal — that would take their console. The other way, the rare person who came through
+the portal and works in the console after all — a developer of the company who signed up there — is
+added in **Workspace settings › Members** with their email: they leave the users of the portal, their
+applications and subscriptions stay.
 
-![The users of a portal, beside the requests to join it: each one given the console, as an administrator, a producer or a viewer](/img/screens/console-portal-users.png)
+![The users of a portal, beside the requests to join it](/img/screens/console-portal-users.png)
 
 A membership carries its **metadata** too — the member fields of the workspace: what the person
 answered when they [joined the portal](../developer-portal.mdx#joining-the-portal), and what the

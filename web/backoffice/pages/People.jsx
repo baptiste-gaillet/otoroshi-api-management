@@ -1,10 +1,10 @@
-// The people of a workspace, on two sides: the members of its console — admins, producers, viewers —
-// in Workspace settings › Members; the users of its developer portal — its consumers, and the people
-// who ask to join it — in Developer portal › Users. One account per person all the same: a role
-// changed moves them from one side to the other.
+// The people of a workspace, on two sides kept apart: the members of its console — admins, producers,
+// viewers — in Workspace settings › Members; the users of its developer portal — its consumers, and the
+// people who ask to join it — in Developer portal › Users. One account per person all the same: a user
+// of the portal added as a member of the console leaves the portal's list.
 import React, { useEffect, useState } from 'react';
 import { Link, useQuery, useRouter } from '../../shared/router.jsx';
-import { Badge, Callout, Drawer, Empty, Field, Icon, Input, Loader, Seg, Select, StatusBadge, TextArea, errorMessage, useConfirm, useLoad, useToast } from '../../shared/ui.jsx';
+import { Badge, Callout, Drawer, Empty, Field, Icon, Input, Loader, Seg, Select, StatusBadge, TextArea, errorMessage, useLoad, useToast } from '../../shared/ui.jsx';
 import { fmtDate, fmtRelative } from '../../shared/lib.js';
 import { useWs, useMetadataFields } from '../context.jsx';
 import { MetadataForm, MetadataView } from '../../shared/metadata.jsx';
@@ -64,7 +64,6 @@ export function ConsoleMembers() {
 function MemberList() {
   const { wapi, slug, isAdmin } = useWs();
   const toast = useToast();
-  const confirm = useConfirm();
   const [, setParams] = useQuery();
   const state = useLoad(() => wapi.get('/members?side=console'), [slug]);
   const membersPage = useLocalPaging(state.data, { prefix: 'members', size: 25, text: (m) => `${m.name} ${m.email} ${m.role} ${roleLabel(m.role)} ${(m.tags || []).join(' ')} ${Object.values(m.metadata || {}).join(' ')}` });
@@ -77,15 +76,6 @@ function MemberList() {
     } catch (e) {
       toast(errorMessage(e), 'error');
     }
-  };
-  // the console taken away, the portal kept: a portal user, with their applications
-  const portalOnly = async (m) => {
-    const ok = await confirm({
-      title: tr('Keep {0} on the portal only?', [m.email]),
-      confirmLabel: tr('Portal only'),
-      message: tr('They lose the console of this workspace and stay a user of its developer portal, with their applications and subscriptions. Developer portal › Users lists them.'),
-    });
-    if (ok) change(() => wapi.post('/members', { user_id: m.id, role: 'consumer' }), tr('{0} is a user of the portal only', [m.email]));
   };
   const roles = CONSOLE_ROLES.map((r) => ({ value: r, label: roleLabel(r) }));
   return (
@@ -101,6 +91,8 @@ function MemberList() {
             </button>
             <p className="faint small" style={{ flexBasis: '100%', margin: 0 }}>
               {tr('administrator: everything of the workspace · producer: the APIs of its teams and their subscriptions · viewer: the dashboards and the reports, nothing else — for the business.')}
+              <br />
+              {tr('A user of the developer portal added here becomes a member of the console, and leaves its list of users.')}
             </p>
           </div>
         </div>
@@ -146,14 +138,9 @@ function MemberList() {
                         <td className="small">{tags(m.tags)}</td>
                         <td className="actions">
                           {isAdmin && (
-                            <>
-                              <button className="btn ghost sm icon" aria-label={tr('keep {0} on the portal only', [m.email])} title={tr('portal only: no console in this workspace')} onClick={() => portalOnly(m)}>
-                                <Icon name="globe" />
-                              </button>
-                              <button className="btn ghost sm icon" aria-label={tr('remove member')} title={tr('remove from the workspace')} onClick={() => change(() => wapi.del(`/members/${m.id}`))}>
-                                <Icon name="trash" />
-                              </button>
-                            </>
+                            <button className="btn ghost sm icon" aria-label={tr('remove member')} title={tr('remove from the workspace')} onClick={() => change(() => wapi.del(`/members/${m.id}`))}>
+                              <Icon name="trash" />
+                            </button>
                           )}
                         </td>
                       </tr>
@@ -215,7 +202,6 @@ export function PortalUsers() {
 function UserList() {
   const { wapi, slug, isAdmin } = useWs();
   const toast = useToast();
-  const confirm = useConfirm();
   const [, setParams] = useQuery();
   const state = useLoad(() => wapi.get('/members?side=portal'), [slug]);
   const page = useLocalPaging(state.data, { prefix: 'users', size: 25, text: (m) => `${m.name} ${m.email} ${(m.tags || []).join(' ')} ${Object.values(m.metadata || {}).join(' ')}` });
@@ -229,14 +215,12 @@ function UserList() {
       toast(errorMessage(e), 'error');
     }
   };
-  // a user of the portal given the console: a member, listed in Workspace settings › Members
-  const giveConsole = async (m, role) => {
-    const ok = await confirm({
-      title: tr('Give {0} the console?', [m.email]),
-      confirmLabel: tr('Give the console'),
-      message: tr('{0} gets the console of this workspace as {1}, and keeps the portal. Workspace settings › Members lists them.', [m.email, roleLabel(role)]),
-    });
-    if (ok) change(() => wapi.post('/members', { user_id: m.id, role }), tr('{0} has the console, as {1}', [m.email, roleLabel(role)]));
+  // a member of the console is not made a user of the portal from here: that would take their console
+  const add = async () => {
+    const known = (await wapi.get('/members?side=console')).find((m) => m.email.toLowerCase() === email.trim().toLowerCase());
+    if (known) throw new Error(tr('{0} is a member of the console ({1}): they sign in on the portal already. Workspace settings › Members changes their role.', [known.email, roleLabel(known.role)]));
+    await wapi.post('/members', { email: email.trim(), role: 'consumer' });
+    setEmail('');
   };
   return (
     <div className="col gap-16">
@@ -245,7 +229,7 @@ function UserList() {
         <div className="card">
           <div className="card-body row wrap">
             <Input value={email} onChange={setEmail} placeholder={tr('email')} aria-label={tr('email of the new user')} />
-            <button className="btn primary" disabled={!email} onClick={() => change(() => wapi.post('/members', { email, role: 'consumer' }).then(() => setEmail('')), tr('{0} is a user of the portal', [email]))}>
+            <button className="btn primary" disabled={!email} onClick={() => change(add, tr('{0} is a user of the portal', [email]))}>
               {tr('Add user')}
             </button>
             <p className="faint small" style={{ flexBasis: '100%', margin: 0 }}>
@@ -289,19 +273,9 @@ function UserList() {
                         <td className="small muted nowrap">{fmtRelative(m.created_at)}</td>
                         <td className="actions">
                           {isAdmin && (
-                            <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
-                              {/* a native select: a menu would be clipped by the table */}
-                              <Select
-                                value=""
-                                onChange={(r) => r && giveConsole(m, r)}
-                                options={[{ value: '', label: tr('Console access…'), disabled: true }, ...CONSOLE_ROLES.map((r) => ({ value: r, label: tr('as {0}', [roleLabel(r)]) }))]}
-                                style={{ width: 170 }}
-                                aria-label={tr('give {0} the console', [m.email])}
-                              />
-                              <button className="btn ghost sm icon" aria-label={tr('remove {0} from the portal', [m.email])} title={tr('remove from the portal')} onClick={() => change(() => wapi.del(`/members/${m.id}`))}>
-                                <Icon name="trash" />
-                              </button>
-                            </div>
+                            <button className="btn ghost sm icon" aria-label={tr('remove {0} from the portal', [m.email])} title={tr('remove from the portal')} onClick={() => change(() => wapi.del(`/members/${m.id}`))}>
+                              <Icon name="trash" />
+                            </button>
                           )}
                         </td>
                       </tr>
