@@ -105,6 +105,10 @@ resources:
   requests: { cpu: 100m, memory: 256Mi }
   limits: { memory: 1Gi }
 
+# annotations on both the product and controller pods
+podAnnotations: {}
+  # prometheus.io/scrape: "true"
+
 # the user of the image (apim, uid 10001): its home, the working directory, is its own
 podSecurityContext:
   runAsNonRoot: true
