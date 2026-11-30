@@ -3,8 +3,41 @@
 The notes of each release: the section of a version is the body of its GitHub release
 (`.github/workflows/release.yaml`).
 
-## Unreleased
+## 0.3.0 — beta
 
+The console and the portal apart — the members of a workspace and the users of its portal, their
+teams —; the domains of the APIs of a workspace; an API exported as a file, for a remote catalog or
+Kubernetes; the configuration and the global settings declared by the installation, in a file, the
+Helm chart or Kustomize; links to Otoroshi wherever the console shows what it projects.
+
+### What it needs
+
+- **[Otoroshi 18.1](https://github.com/MAIF/otoroshi/releases/tag/v18.1.0)** or later and an admin
+  key with every right, as for 0.2.0.
+- **PostgreSQL 14** or later, two databases.
+- Its extensions, optional: the **Threat Protection Suite 1.1.0** and the **LLM extension 0.0.91**
+  or later.
+- Optional: an email transport, a Prometheus; to link the entities of the gateway, the address of its
+  backoffice (`OTOROSHI_BACKOFFICE_URL`).
+
+### What changes
+
+- **A configuration file, said explicitly**: `otoroshi-apim serve --config apim.toml` — or
+  `apim.env`, or `APIM_CONFIG_FILE` —, `setup` and `health` too. A `.env`, or a TOML whose keys are
+  the variables or their paths (`[database] url` is `APIM_DATABASE_URL`). A variable set in the
+  environment is kept; a name the product does not read refuses the start, with the one it probably
+  meant. The executable no longer reads by itself a `.env` or a `bunfig.toml` found in its directory.
+- **Global settings declared by the installation** — `globalSettings` in the Helm chart, a
+  `settings.yaml` in a Kustomize overlay, or a file, `APIM_SETTINGS_FILE`: the email transport, the sign-in to the console, the audit exporters, the
+  ingestion policy, each optional. A section declared is the installation's: read only in the
+  console, *Set by the installation*, refused by the admin API, changed where declared. Marked
+  `initial: true`, it is a first value: written once where the console has nothing, the console's
+  after. An audit exporter the same, one by one, known by its name. A secret stays out of the values:
+  `${NAME}`, a variable of the pods. A file that is not right refuses the start, saying why. A
+  migration of the database.
+- **The Helm chart**: `podAnnotations`, annotations on the pods of the product and of its controller,
+  beside the checksums the chart sets, which they cannot override (#5); the values say how the keys
+  of an existing Secret are named — `otoroshiClientId` is the key `otoroshi-client-id` (#6).
 - **The console and the portal apart.** The members of a workspace — its administrators, producers
   and viewers — in **Workspace settings › Members**; the users of its portal — its consumers — in a
   tab of their own, **Developer portal › Users**, beside the requests to join the portal, counted
@@ -28,6 +61,10 @@ The notes of each release: the section of a version is the body of its GitHub re
   catalog, Kubernetes) —; a draft does not move to another domain; an API made before on another
   domain is not published until its domain changes. None: any domain, as before. A migration of the
   database. `otoroshi-apim workspaces domains <ws>` prints or sets them.
+- **Export an API as a file** — **Export** on its page —: its declarative document, for a remote
+  catalog or `otoroshi-apim apply`, or the same API as a resource Api of Kubernetes, its namespace
+  chosen; copied or downloaded. Also `GET …/apis/<api>/document?format=kubernetes` and
+  `otoroshi-apim apis get <ws> <api> --kubernetes`.
 - **Links to Otoroshi**, wherever the console shows an entity it projects — an `Api`, its derived
   certificates, auth modules and JWT verifiers, an `ApiSubscription` and its keys, a drift report, an
   API of the gateway to adopt, what the setup made —, when the address of its backoffice is known
@@ -39,26 +76,42 @@ The notes of each release: the section of a version is the body of its GitHub re
 - **An announcement says whether it goes by email**, before and after it is published — and when it
   does not, why: the workspace sends no email to the people of its portal, or not for announcements,
   or the installation has no transport.
-- **A configuration file, said explicitly**: `otoroshi-apim serve --config apim.toml` — or
-  `apim.env`, or `APIM_CONFIG_FILE` —, `setup` and `health` too. A `.env`, or a TOML whose keys are
-  the variables or their paths (`[database] url` is `APIM_DATABASE_URL`). A variable set in the
-  environment is kept; a name the product does not read refuses the start, with the one it probably
-  meant. The executable no longer reads by itself a `.env` or a `bunfig.toml` found in its directory.
-- **Global settings declared by the installation** — `globalSettings` in the Helm chart, a
-  `settings.yaml` in a Kustomize overlay, or a file, `APIM_SETTINGS_FILE`: the email transport, the sign-in to the console, the audit exporters, the
-  ingestion policy, each optional. A section declared is the installation's: read only in the
-  console, *Set by the installation*, refused by the admin API, changed where declared. Marked
-  `initial: true`, it is a first value: written once where the console has nothing, the console's
-  after. An audit exporter the same, one by one, known by its name. A secret stays out of the values:
-  `${NAME}`, a variable of the pods. A file that is not right refuses the start, saying why. A
-  migration of the database.
-- **Export an API as a file** — **Export** on its page —: its declarative document, for a remote
-  catalog or `otoroshi-apim apply`, or the same API as a resource Api of Kubernetes, its namespace
-  chosen; copied or downloaded. Also `GET …/apis/<api>/document?format=kubernetes` and
-  `otoroshi-apim apis get <ws> <api> --kubernetes`.
-- **The Helm chart**: `podAnnotations`, annotations on the pods of the product and of its controller,
-  beside the checksums the chart sets, which they cannot override (#5); the values say how the keys
-  of an existing Secret are named — `otoroshiClientId` is the key `otoroshi-client-id` (#6).
+
+### Fixed
+
+- Adding as a user of the portal a person who was a member of the console took their console, without
+  a word: refused, and said why.
+- Adding to a team a person of no workspace made them a user of its portal: refused — a person is
+  added to the workspace first, on the side of the team.
+- The executable read by itself a `.env` or a `bunfig.toml` found in the directory it started in: it
+  no longer does — the configuration file is named.
+- `podAnnotations:` left empty in a values file stopped the Helm chart.
+
+### Known limitations
+
+- **REST APIs only.** The other types — event-driven, MCP, AI, then GraphQL and gRPC — come next.
+- **The Threat Protection Suite** has four gaps open
+  ([waf#60 to #63](https://github.com/cloud-apim/otoroshi-waf-extension/issues)): the known
+  limitations of the documentation say what the product does meanwhile.
+- The accessibility of the console and the portal has not been audited.
+
+### Upgrades
+
+From 0.2.0: the new executable or image — its migrations run at start, in place: the side of each
+team, the domains of a workspace, the audit exporters an installation declares.
+
+- **A `.env` in the directory of the executable is no longer read by itself**: name it,
+  `otoroshi-apim serve --config .env`, or `APIM_CONFIG_FILE`. The image and the chart, configured by
+  the environment, change nothing.
+- **The teams are sorted** between the console and the portal: a personal team, or a team of users of
+  the portal alone owning no API, is the portal's; any other, the console's. Look at **Workspace
+  settings › Teams** once upgraded. A user of the portal already in a team of the console stays in it;
+  none is added any more.
+- **On Kubernetes, upgrade the chart with the image**: it adds a `Secret` of the global settings,
+  mounted in both deployments — empty unless `globalSettings` declares some. With Kustomize, apply
+  the base again: it generates that `Secret`.
+- `/settings/users` and the links to the requests to join under **Workspace settings › Members** lead
+  to their new places — **Global settings › Accounts**, **Developer portal › Users**.
 
 ## 0.2.0 — beta
 
