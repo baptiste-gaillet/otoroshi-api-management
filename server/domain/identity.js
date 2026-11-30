@@ -238,8 +238,8 @@ export const SIDES = { console: CONSOLE_ROLES, portal: PORTAL_ROLES };
 // the roles of a side, as a postgres array (fixed words: nothing to escape)
 export const rolesArray = (roles) => `{${roles.join(',')}}`;
 
-// a member never waits: a request of theirs still waiting is accepted with them — by whoever adds
-// them, an administrator, an owner of a team —, its answers the metadata of the membership
+// a member never waits: a request of theirs still waiting is accepted with them — by the administrator
+// who adds them —, its answers the metadata of the membership
 export async function addMember(workspaceId, userId, role, { metadata = null, by = null } = {}) {
   if (!MEMBER_ROLES.includes(role)) throw badRequest(`role must be one of ${MEMBER_ROLES.join(', ')}`);
   const waiting = (await db`update membership_requests set status = 'accepted', decided_by = ${by}, decided_at = now()
@@ -276,13 +276,26 @@ export async function removeMember(workspaceId, userId) {
 
 // ---------------------------------------------------------------- teams
 
-export async function listTeams(workspaceId, userId = null) {
+// the teams of a workspace — of a person, with a user —, of one side with a side: the console's or the
+// portal's
+export async function listTeams(workspaceId, userId = null, { side = null } = {}) {
+  if (side && !SIDES[side]) throw badRequest('side must be console or portal');
   if (userId) {
     return db`select t.* from teams t join team_members tm on tm.team_id = t.id
-      where t.workspace_id = ${workspaceId} and tm.user_id = ${userId} order by t.personal desc, t.name`;
+      where t.workspace_id = ${workspaceId} and tm.user_id = ${userId} and (${side}::text is null or t.side = ${side}) order by t.personal desc, t.name`;
   }
-  return db`select t.*, (select count(*)::int from team_members tm where tm.team_id = t.id) as members_count
-    from teams t where t.workspace_id = ${workspaceId} order by t.personal, t.name`;
+  return db`select t.*, (select count(*)::int from team_members tm where tm.team_id = t.id) as members_count,
+      (select count(*)::int from applications a where a.team_id = t.id) as applications_count
+    from teams t where t.workspace_id = ${workspaceId} and (${side}::text is null or t.side = ${side}) order by t.personal, t.name`;
+}
+
+// an API is owned by a team of the console, never by a team of the portal
+export async function requireConsoleTeam(workspaceId, teamId) {
+  if (!teamId) return null;
+  const team = await findTeam(workspaceId, teamId);
+  if (!team) throw badRequest('unknown team');
+  if (team.side !== 'console') throw badRequest(`${team.name} is a team of the portal: an API is owned by a team of the console`);
+  return team;
 }
 
 export async function findTeam(workspaceId, id) {
@@ -290,11 +303,14 @@ export async function findTeam(workspaceId, id) {
   return rows[0] || null;
 }
 
-export async function createTeam(ctx, workspaceId, { name, description = '', personal = false, ownerId = null }) {
+// a team of the console (made there, or by the admin API, a catalog, an adoption) or of the portal
+// (a personal team, the teams its users make there) — for good: the two sides never mix
+export async function createTeam(ctx, workspaceId, { name, description = '', personal = false, ownerId = null, side = 'console' }) {
   if (!name) throw badRequest('name is required');
+  if (!SIDES[side]) throw badRequest('side must be console or portal');
   const id = newId('team');
-  const rows = await db`insert into teams (id, workspace_id, name, description, personal)
-    values (${id}, ${workspaceId}, ${name}, ${description}, ${personal}) returning *`;
+  const rows = await db`insert into teams (id, workspace_id, name, description, personal, side)
+    values (${id}, ${workspaceId}, ${name}, ${description}, ${personal}, ${side}) returning *`;
   if (ownerId) await db`insert into team_members (team_id, user_id, role) values (${id}, ${ownerId}, 'owner') on conflict do nothing`;
   await audit(ctx, { action: 'team.create', workspaceId, entityKind: 'team', entityId: id, summary: `team ${name} created` });
   return rows[0];
@@ -316,13 +332,18 @@ export async function teamMembers(teamId) {
   return db`select u.id, u.email, u.name, tm.role from team_members tm join users u on u.id = tm.user_id where tm.team_id = ${teamId} order by u.email`;
 }
 
+// a member of a team is a member of its side: a team of the console takes the members of the console,
+// a team of the portal its users
 export async function setTeamMember(ctx, team, userId, role = 'member') {
   const user = await findUser(userId);
   if (!user) throw notFound('user not found');
+  const member = await membership(team.workspace_id, userId);
+  if (!member) throw badRequest(`${user.email} is not a member of this workspace`);
+  if (!SIDES[team.side].includes(member)) {
+    throw badRequest(team.side === 'console' ? `${user.email} is a user of the portal: a team of the console takes the members of the console` : `${user.email} is a member of the console: a team of the portal takes its users`);
+  }
   await db`insert into team_members (team_id, user_id, role) values (${team.id}, ${userId}, ${role})
     on conflict (team_id, user_id) do update set role = excluded.role`;
-  // a team member has to be a workspace member
-  if (!(await membership(team.workspace_id, userId))) await addMember(team.workspace_id, userId, 'consumer', { by: ctx?.user?.email || null });
   await audit(ctx, { action: 'team.member.set', workspaceId: team.workspace_id, entityKind: 'team', entityId: team.id, summary: `${user.email} is ${role} of ${team.name}` });
 }
 
@@ -354,7 +375,7 @@ export async function personalTeam(ctx, workspaceId, user) {
   const rows = await db`select t.* from teams t join team_members tm on tm.team_id = t.id
     where t.workspace_id = ${workspaceId} and t.personal = true and tm.user_id = ${user.id} and tm.role = 'owner' limit 1`;
   if (rows[0]) return rows[0];
-  return createTeam(ctx, workspaceId, { name: user.name || user.email, personal: true, ownerId: user.id });
+  return createTeam(ctx, workspaceId, { name: user.name || user.email, personal: true, ownerId: user.id, side: 'portal' });
 }
 
 // ---------------------------------------------------------------- request context & permissions

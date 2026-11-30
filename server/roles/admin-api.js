@@ -738,14 +738,18 @@ r.delete('/workspaces/:ws/members/:user', async ({ ctx, params }) => {
 
 // ---------------------------------------------------------------- teams
 
-r.get('/workspaces/:ws/teams', async ({ ctx, params }) => {
+// ?side=console: the teams of the console; ?side=portal: the personal teams of the users of the portal,
+// and the teams they make there
+r.get('/workspaces/:ws/teams', async ({ ctx, params, query }) => {
   const c = await ws(ctx, params);
-  return identity.listTeams(c.workspace.id);
+  return identity.listTeams(c.workspace.id, null, { side: query.get('side') || null });
 });
 
+// a team made here is a team of the console; the portal's are made on the portal
 r.post('/workspaces/:ws/teams', async ({ ctx, params, body }) => {
   const c = await ws(ctx, params);
-  return identity.createTeam(c, c.workspace.id, { ...body, ownerId: body.owner_id || ctx.user.id });
+  if (body.owner_id && !identity.CONSOLE_ROLES.includes(await identity.membership(c.workspace.id, body.owner_id))) throw badRequest('the owner of a team of the console is a member of the console');
+  return identity.createTeam(c, c.workspace.id, { name: body.name, description: body.description, ownerId: body.owner_id || ctx.user.id, side: 'console' });
 });
 
 r.get('/workspaces/:ws/teams/:team', async ({ ctx, params }) => {
@@ -1212,7 +1216,7 @@ r.post('/workspaces/:ws/adopt', async ({ ctx, params, body }) => {
     const teamId =
       body.application_team_id ||
       created.team_id ||
-      (await db`select id from teams where workspace_id = ${c.workspace.id} and personal = false order by created_at limit 1`)[0]?.id ||
+      (await db`select id from teams where workspace_id = ${c.workspace.id} and side = 'console' order by created_at limit 1`)[0]?.id ||
       (await identity.createTeam(c, c.workspace.id, { name: 'Consumers adopted from the gateway' })).id;
     adopted = await adoptSubscriptions(c, c.workspace.id, entity, { teamId });
   }
@@ -1569,7 +1573,7 @@ r.get('/workspaces/:ws/search', async ({ ctx, params, query }) => {
     db`select s.id, s.status, s.api_id, a.name as api_name, app.name as app_name, 'subscription' as kind from subscriptions s
        join apis a on a.id = s.api_id join applications app on app.id = s.application_id
        where s.workspace_id = ${wsId} and (lower(s.id) like ${q} or lower(app.name) like ${q}) limit 8`,
-    db`select id, name, 'team' as kind from teams where workspace_id = ${wsId} and lower(name) like ${q} limit 5`,
+    db`select id, name, side, 'team' as kind from teams where workspace_id = ${wsId} and lower(name) like ${q} limit 5`,
   ]);
   const plans = await db`select a.id as api_id, a.name as api_name, a.version, p->>'id' as id, p->>'name' as name, 'plan' as kind
     from apis a, jsonb_array_elements(a.draft->'plans') p where a.workspace_id = ${wsId} and lower(p->>'name') like ${q} limit 8`;

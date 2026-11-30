@@ -807,6 +807,22 @@ alter table subscriptions add column renewals jsonb not null default '[]';
 alter table subscriptions add column pending_renewal jsonb;
 `,
   },
+  {
+    version: '0027_team_sides',
+    sql: `
+-- the side of a team, kept from its making: the console's — its members are members of the console,
+-- it owns APIs and the applications of the producers —, or the portal's — the personal team of a user
+-- of the portal, and the teams they make there to share applications
+alter table teams add column side text not null default 'console' check (side in ('console', 'portal'));
+-- the teams made before: personal, or of users of the portal alone and owning no API, the portal's
+update teams t set side = 'portal'
+  where t.personal
+     or (exists (select 1 from team_members tm where tm.team_id = t.id)
+         and not exists (select 1 from team_members tm join workspace_members m on m.user_id = tm.user_id and m.workspace_id = t.workspace_id
+                          where tm.team_id = t.id and m.role <> 'consumer')
+         and not exists (select 1 from apis a where a.team_id = t.id));
+`,
+  },
 ];
 
 export const analyticsMigrations = [

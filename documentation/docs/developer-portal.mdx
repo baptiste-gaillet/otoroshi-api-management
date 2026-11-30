@@ -146,9 +146,9 @@ their answers and their motivation, their earlier requests. They accept, or reje
   passed, or **never**, when the reviewer says so. A request rejected can still be accepted
   afterwards.
 
-The person is told either way, in their notifications and by email. A person an administrator adds as
-a member, or adds to a team, never waits: their request, if one waits, is accepted with them. The
-installation administrators never wait.
+The person is told either way, in their notifications and by email. A person an administrator adds
+— a user of the portal, a member of the console — never waits: their request, if one waits, is
+accepted with them. The installation administrators never wait.
 
 The trail records `membership.request`, `membership.accept` and `membership.reject` — and
 `membership.join` when a person joins at once —, which the [webhooks](./webhooks.mdx) can send.
@@ -230,5 +230,7 @@ theirs or nothing in particular, routed to the team that answers; **Ask a questi
 
 ## Teams
 
-A consumer can create teams and invite workspace members by email to share applications. An
-invitation never reveals whether an email exists outside the workspace.
+A consumer can create teams and invite other users of the portal by email to share applications. An
+invitation never reveals whether an email exists outside the workspace, nor who is a member of its
+console: those teams are the portal's, the console's are not shown there. The administrators read them
+in **Developer portal › Users › Teams**.

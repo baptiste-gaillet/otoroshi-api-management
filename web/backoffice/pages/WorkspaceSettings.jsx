@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useRouter } from '../../shared/router.jsx';
 import { Badge, Callout, DiffView, Empty, Field, FileButton, Icon, Input, Loader, Modal, NumberInput, Select, Setting, StatusBadge, Switch, TagsInput, TextArea, errorMessage, useConfirm, useLoad, useToast } from '../../shared/ui.jsx';
 import { CodeEditor } from '../../shared/code-editor.jsx';
@@ -65,10 +65,11 @@ function General() {
   );
 }
 
+// the teams of the console; the teams of the portal are in Developer portal › Users
 function Teams() {
   const { wapi, slug } = useWs();
   const toast = useToast();
-  const state = useLoad(() => wapi.get('/teams'), [slug]);
+  const state = useLoad(() => wapi.get('/teams?side=console'), [slug]);
   const page = useLocalPaging(state.data, { prefix: 'teams', size: 25, text: (t) => `${t.name} ${t.id}` });
   const [name, setName] = useState('');
   return (
@@ -93,6 +94,9 @@ function Teams() {
           </button>
         </div>
       </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        <Tr text={'The teams of the console: they own the APIs, and the applications of the producers. The teams of the users of the portal are in {0}.'} args={[<Link key="l" className="link" to={`/ws/${slug}/portal/users?view=teams`}>{tr('Developer portal › Users')}</Link>]} />
+      </p>
       <ListToolbar paging={page} placeholder={tr('search teams')} onReload={state.reload} loading={state.loading} />
       <Loader state={state}>
         {() => (
@@ -102,9 +106,7 @@ function Teams() {
               <Link key={t.id} to={`/ws/${slug}/settings/teams/${t.id}`} className="list-item clickable">
                 <Icon name="users" />
                 <div className="grow">
-                  <div className="bold">
-                    {t.name} {t.personal && <Badge>{tr('personal')}</Badge>}
-                  </div>
+                  <div className="bold">{t.name}</div>
                   <div className="faint tiny mono"><Tr text={'team:{0}'} args={[t.id]} /></div>
                 </div>
                 <span className="muted small"><Tr text={'{0} member(s)'} args={[t.members_count]} /></span>
@@ -119,12 +121,20 @@ function Teams() {
   );
 }
 
-// a team on a page of its own: its members — added, removed, owners or members — by its owners and the
-// administrators of the workspace; the APIs and the applications it owns, read here
-export function TeamPage({ id }) {
+// a team on a page of its own. A team of the console: its members — added, removed, owners or members —
+// by its owners and the administrators of the workspace; the APIs and the applications it owns. A team
+// of the portal, under Developer portal › Users: its users and its applications, read — its users
+// choose its members on the portal
+export function TeamPage({ id, face = 'console' }) {
   const { wapi, slug, isAdmin, session } = useWs();
+  const { navigate } = useRouter();
   const toast = useToast();
   const state = useLoad(() => wapi.get(`/teams/${id}`), [id]);
+  // a team reached from the other side's address: its own
+  const side = state.data?.side;
+  useEffect(() => {
+    if (side && side !== face) navigate(side === 'portal' ? `/ws/${slug}/portal/teams/${id}` : `/ws/${slug}/settings/teams/${id}`, { replace: true });
+  }, [side, face]);
   const apis = useLoad(() => wapi.get(`/apis?team=${encodeURIComponent(id)}`), [id]);
   const apps = useLoad(() => wapi.get(`/applications?team=${encodeURIComponent(id)}`), [id]);
   const members = useLocalPaging(state.data?.members, { prefix: 'members', size: 10, text: (m) => `${m.name} ${m.email} ${m.role}` });
@@ -150,11 +160,16 @@ export function TeamPage({ id }) {
     <div className="page">
       <Loader state={state}>
         {(t) => {
-          const manages = isAdmin || t.members.some((m) => m.id === session.user.id && m.role === 'owner');
+          const portal = t.side === 'portal';
+          const manages = !portal && (isAdmin || t.members.some((m) => m.id === session.user.id && m.role === 'owner'));
           return (
             <>
               <PageHead
-                crumbs={[{ label: tr('Workspace settings'), to: `/ws/${slug}/settings` }, { label: tr('Teams'), to: `/ws/${slug}/settings/teams` }, { label: t.name }]}
+                crumbs={
+                  portal
+                    ? [{ label: tr('Developer portal'), to: `/ws/${slug}/portal` }, { label: tr('Users'), to: `/ws/${slug}/portal/users` }, { label: tr('Teams'), to: `/ws/${slug}/portal/users?view=teams` }, { label: t.name }]
+                    : [{ label: tr('Workspace settings'), to: `/ws/${slug}/settings` }, { label: tr('Teams'), to: `/ws/${slug}/settings/teams` }, { label: t.name }]
+                }
                 title={t.name}
                 sub={
                   <span className="row wrap gap-6">
@@ -176,10 +191,11 @@ export function TeamPage({ id }) {
                     <h3>{tr('Members')}</h3>
                   </div>
                   <div className="card-body col gap-12">
-                    {!manages && <Callout kind="info">{tr('The owners of the team and the administrators of the workspace choose its members.')}</Callout>}
+                    {portal && <Callout kind="info">{t.personal ? tr('The personal team of a user of the portal: it holds their own applications.') : tr('A team of the portal: its users choose its members there, to share their applications.')}</Callout>}
+                    {!portal && !manages && <Callout kind="info">{tr('The owners of the team and the administrators of the workspace choose its members.')}</Callout>}
                     {manages && (
                       <div className="row">
-                        <Input value={email} onChange={setEmail} placeholder={tr('email of a workspace member')} aria-label={tr('email of a workspace member')} />
+                        <Input value={email} onChange={setEmail} placeholder={tr('email of a member of the console')} aria-label={tr('email of a member of the console')} />
                         <Select value={role} onChange={setRole} options={roles} style={{ width: 130 }} aria-label={tr('role in the team')} />
                         <button className="btn" disabled={!email.trim()} onClick={async () => (await change(() => wapi.post(`/teams/${id}/members`, { email: email.trim(), role }))) && setEmail('')}>
                           {tr('Add')}
@@ -214,6 +230,7 @@ export function TeamPage({ id }) {
                   </div>
                 </div>
                 <div className="col gap-16">
+                  {!portal && (
                   <div className="card">
                     <div className="card-head">
                       <Icon name="api" />
@@ -242,6 +259,7 @@ export function TeamPage({ id }) {
                       <Pager paging={apisPage} total={apisPage.total} />
                     </div>
                   </div>
+                  )}
                   <div className="card">
                     <div className="card-head">
                       <Icon name="apps" />

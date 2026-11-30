@@ -475,7 +475,6 @@
   "email": "e-mail",
   "Email": "E-mail",
   "email claim": "claim de l’e-mail",
-  "email of a workspace member": "e-mail d’un membre du workspace",
   "empty = unlimited. On a leader/worker cluster the quota is global, within a few seconds of synchronisation.": "vide = illimité. Sur un cluster leader/worker le quota est global, à quelques secondes de synchronisation près.",
   "empty for AWS; the url of another object store that speaks its api": "vide pour AWS ; l’url d’un autre stockage objet qui parle son api",
   "empty, the tagline of the portal": "vide, l’accroche du portail",
@@ -1816,7 +1815,6 @@
   "{0} % of calls · {1} server errors": "{0} % des appels · {1} erreurs serveur",
   "{0} % of the events": "{0} % des événements",
   "{0} % of the requests, their errors always": "{0} % des requêtes, leurs erreurs toujours",
-  "{0} (personal)": "{0} (personnelle)",
   "{0} API(s){1}": "{0} API{1}",
   "{0} applications": "{0} applications",
   "{0} approval": "approbation {0}",
@@ -2343,5 +2341,13 @@
   "Users of the developer portal": "Utilisateurs du portail développeur",
   "Members of the workspace": "Membres du workspace",
   "A user of the developer portal added here becomes a member of the console, and leaves its list of users.": "Un utilisateur du portail développeur ajouté ici devient membre de la console, et quitte sa liste d’utilisateurs.",
-  "{0} is a member of the console ({1}): they sign in on the portal already. Workspace settings › Members changes their role.": "{0} est membre de la console ({1}) : la personne se connecte déjà au portail. Réglages du workspace › Membres change son rôle."
+  "{0} is a member of the console ({1}): they sign in on the portal already. Workspace settings › Members changes their role.": "{0} est membre de la console ({1}) : la personne se connecte déjà au portail. Réglages du workspace › Membres change son rôle.",
+  "The teams of the console: they own the APIs, and the applications of the producers. The teams of the users of the portal are in {0}.": "Les équipes de la console : elles possèdent les API, et les applications des producteurs. Les équipes des utilisateurs du portail sont dans {0}.",
+  "The personal team of a user of the portal: it holds their own applications.": "L’équipe personnelle d’un utilisateur du portail : elle porte ses propres applications.",
+  "A team of the portal: its users choose its members there, to share their applications.": "Une équipe du portail : ses utilisateurs en choisissent les membres là-bas, pour partager leurs applications.",
+  "email of a member of the console": "email d’un membre de la console",
+  "The teams of the users of the portal: the personal team of each one, which holds their own applications, and the teams they make there to share applications. The teams of the console are in {0}.": "Les équipes des utilisateurs du portail : l’équipe personnelle de chacun, qui porte ses propres applications, et les équipes qu’ils y créent pour partager des applications. Les équipes de la console sont dans {0}.",
+  "Workspace settings › Teams": "Réglages du workspace › Équipes",
+  "No team of the portal yet": "Aucune équipe du portail pour l’instant",
+  "{0} application(s)": "{0} application(s)"
 }

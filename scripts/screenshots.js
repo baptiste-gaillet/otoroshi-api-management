@@ -380,7 +380,7 @@ async function consoleTour(page) {
   for (const [tab, name, title] of [
     ['general', 'console-ws-general', 'Workspace settings — general'],
     ['members', 'console-ws-members', 'Workspace settings — the members of the console: administrators, producers, viewers'],
-    ['teams', 'console-ws-teams', 'Workspace settings — teams'],
+    ['teams', 'console-ws-teams', 'Workspace settings — the teams of the console'],
     ['metadata', 'console-ws-metadata', 'Workspace settings — typed metadata fields'],
     ['payments', 'console-ws-payments', 'Workspace settings — payments: the Stripe account the paid plans are sold with, and what Stripe said'],
     ['email', 'console-ws-email', 'Workspace settings — email: the notifications sent by email, to the people of the portal and to the producers, kind by kind'],
@@ -391,8 +391,8 @@ async function consoleTour(page) {
     if (tab === 'export') await editors(page);
     await shot(page, name, title);
   }
-  const teams = await api(page, `/backoffice/api/workspaces/${WS}/teams`);
-  const platform = teams?.find((t) => !t.personal) || teams?.[0];
+  const teams = await api(page, `/backoffice/api/workspaces/${WS}/teams?side=console`);
+  const platform = teams?.[0];
   if (platform) {
     await go(page, `${W}/settings/teams/${platform.id}`);
     await shot(page, 'console-ws-team', 'A team — its members, owners or members, and the APIs and applications it owns');
@@ -408,6 +408,7 @@ async function consoleTour(page) {
   for (const [section, name, title, edit] of [
     ['', 'console-portal-overview', 'Developer portal — the published design, the changes of the draft, publish and preview'],
     ['users', 'console-portal-users', 'Developer portal — its users: the consumers of the workspace, beside the requests to join it'],
+    ['users?view=teams', 'console-portal-teams', 'Developer portal — the teams of its users: the personal team of each one, and the teams they share'],
     ['settings', 'console-portal-settings', 'Developer portal — its settings: languages, signup, new members (approval, questions), identity provider, categories'],
     ['design', 'console-portal-design', 'Developer portal — its design: the mode (default, themed, templates), the texts, the theme'],
     ['home', 'console-portal-home', 'Developer portal — the home written as a template (Markdoc), the tags of the portal beside it', true],

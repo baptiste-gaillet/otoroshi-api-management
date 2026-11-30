@@ -119,8 +119,15 @@ beforeAll(async () => {
     await ok('POST', `/workspaces/${WS}/members`, { email: email(who), name: who, password: `pw-${RUN}-secret`, role: who === 'bob' ? 'producer' : 'consumer' });
     ids[who] = (await ok('GET', `/users?q=${encodeURIComponent(email(who))}`)).items[0].id;
   }
-  ids.users = (await ok('POST', `/workspaces/${WS}/teams`, { name: 'Users', owner_id: ids.alice })).id;
-  await ok('POST', `/workspaces/${WS}/teams/${ids.users}/members`, { email: email('carl') });
+  // alice and carl, users of the portal, share a team of the portal: made there
+  const portal = async (method, path, body, cookie) => {
+    const res = await fetch(`${ROOT}/${WS}/front/api${path}`, { method, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    if (res.status >= 300) throw new Error(`portal ${method} ${path} -> ${res.status}`);
+    return { body: await res.json(), cookie: res.headers.get('set-cookie')?.split(';')[0] || cookie };
+  };
+  const alice = (await portal('POST', '/auth/login', { email: email('alice'), password: `pw-${RUN}-secret` })).cookie;
+  ids.users = (await portal('POST', '/teams', { name: 'Users' }, alice)).body.id;
+  await portal('POST', `/teams/${ids.users}/members`, { email: email('carl') }, alice);
   ids.makers = (await ok('POST', `/workspaces/${WS}/teams`, { name: 'Makers', owner_id: ids.bob })).id;
 });
 

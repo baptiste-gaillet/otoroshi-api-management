@@ -14,6 +14,14 @@ The notes of each release: the section of a version is the body of its GitHub re
   the portal. In the admin API, `GET …/members?side=console|portal` and `GET /users?access=console|portal`,
   each account with its `memberships`; `otoroshi-apim members list` and `users list` take
   `--console` or `--portal`.
+- **The teams apart too.** A team is of the console or of the portal from its making — the personal
+  team of a user of the portal, and the teams they share there, are the portal's —, and the two never
+  mix: **Workspace settings › Teams** lists the console's, **Developer portal › Users › Teams** the
+  portal's, read. An API is owned by a team of the console only, and the console's choices of a team
+  no longer offer the personal teams of the users of the portal; an application made on the portal
+  belongs to a team of the portal, one made in the console to a team of the console; a team takes the
+  people of its side, and adding a person to a team no longer makes them a user of the portal
+  (`GET …/teams?side=console|portal`). A migration of the database sorts the teams made before.
 - **The Helm chart**: `podAnnotations`, annotations on the pods of the product and of its controller,
   beside the checksums the chart sets, which they cannot override (#5); the values say how the keys
   of an existing Secret are named — `otoroshiClientId` is the key `otoroshi-client-id` (#6).

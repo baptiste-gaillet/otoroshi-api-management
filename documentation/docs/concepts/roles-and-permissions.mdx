@@ -63,9 +63,10 @@ of its teams. A team has **owners** — the person who creates it is one — and
 | Developer portal — Users: the people of the portal | — | — | read | ✓ | ✓ |
 | Developer portal — Users: add one; their metadata; the requests to join the portal, accepted or rejected | — | — | — | ✓ | ✓ |
 | Developer portal — Settings › New members: approval, questions | — | — | read | ✓ | ✓ |
-| Workspace settings — Teams: create | — | — | ✓ (becomes owner) | ✓ | ✓ |
-| Workspace settings — Teams: rename, choose members | — | — | owners of the team | ✓ | ✓ |
-| Workspace settings — Teams: delete | — | — | — | ✓ | ✓ |
+| Workspace settings — Teams (of the console): create | — | — | ✓ (becomes owner) | ✓ | ✓ |
+| Workspace settings — Teams (of the console): rename, choose members | — | — | owners of the team | ✓ | ✓ |
+| Workspace settings — Teams (of the console): delete | — | — | — | ✓ | ✓ |
+| Developer portal — Users › Teams: the teams of the portal, read | — | — | ✓ | ✓ | ✓ |
 | Workspace settings — Metadata fields | — | — | read | ✓ | ✓ |
 | Workspace settings — Payments: the linked Stripe account | — | — | read | ✓ | ✓ |
 | Workspace settings — Payments: link, unlink, the events, reconcile | — | — | — | ✓ | ✓ |
@@ -88,9 +89,10 @@ of its teams. A team has **owners** — the person who creates it is one — and
 - **Deciding on a subscription** belongs to who manages its API; **seeing its secret** belongs to
   the team of its application. Anyone else sees the secret masked. Every read of credentials, and
   every read of the request log, is written in the audit trail.
-- **Teams**: any producer creates one, and becomes its owner. Only its owners and the workspace
-  administrators rename it and choose its members — otherwise anyone could join a team and manage
-  what it owns. Deleting a team is a workspace administrator's.
+- **Teams** of the console: any producer creates one, and becomes its owner. Only its owners and the
+  workspace administrators rename it and choose its members — among the members of the console —,
+  otherwise anyone could join a team and manage what it owns. Deleting a team is a workspace
+  administrator's. The teams of the portal are its users', made and shared there.
 - **Users** are global. A workspace administrator only sees the users of the workspaces it
   administers; an installation administrator sees them all, and is the only one who creates and
   [deletes a person](./workspaces-teams-users.mdx#deleting-a-person).

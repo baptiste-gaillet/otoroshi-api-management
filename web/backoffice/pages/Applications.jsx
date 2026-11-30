@@ -15,7 +15,7 @@ import { tr, Tr } from '../../shared/i18n.jsx';
 function CreateAppModal({ onClose, onCreated }) {
   const { wapi, slug } = useWs();
   const toast = useToast();
-  const teams = useLoad(() => wapi.get('/teams'), [slug]);
+  const teams = useLoad(() => wapi.get('/teams?side=console'), [slug]);
   const [form, setForm] = useState({ name: '', description: '', team_id: '', client_id: '', shared_credential: false });
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
   return (
@@ -51,7 +51,7 @@ function CreateAppModal({ onClose, onCreated }) {
         <Input value={form.description} onChange={set('description')} />
       </Field>
       <Field label={tr('Owning team')}>
-        <Select value={form.team_id || teams.data?.[0]?.id || ''} onChange={set('team_id')} options={(teams.data || []).map((t) => ({ value: t.id, label: t.personal ? tr('{0} (personal)', [t.name]) : t.name }))} />
+        <Select value={form.team_id || teams.data?.[0]?.id || ''} onChange={set('team_id')} options={(teams.data || []).map((t) => ({ value: t.id, label: t.name }))} />
       </Field>
       <Field label={tr('Expected client_id')} hint={tr('for jwt, oauth2 and mtls plans: the gateway serves this client id once the application subscribes')}>
         <Input value={form.client_id} onChange={set('client_id')} mono />

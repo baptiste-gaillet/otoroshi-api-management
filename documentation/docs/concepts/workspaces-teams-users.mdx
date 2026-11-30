@@ -93,15 +93,25 @@ subscription a source declares (a remote catalog, Kubernetes) is the source's: r
 
 ## Teams
 
-A team belongs to a workspace and groups people. It owns **APIs** (its producers can edit them) and
-**applications** (its members can see them and their credentials).
+A team belongs to a workspace and groups people. Like its people, a team is of one side, from its
+making, and the two never mix:
 
-**Workspace settings › Teams** lists them; each team has a page of its own: its members — owners or
-members, added and removed by its owners and the administrators of the workspace —, and the APIs and
-applications it owns.
+- A **team of the console** is made in the console (or by the admin API, a catalog, an adoption). Its
+  members are members of the console; it owns **APIs** — its producers edit them — and the
+  applications of the producers. **Workspace settings › Teams** lists them; each has a page of its
+  own: its members — owners or members, added and removed by its owners and the administrators of the
+  workspace —, and the APIs and applications it owns.
+- A **team of the portal** is made on the portal. An individual developer never has to create a team
+  to get a key: the portal gives each of its users an implicit **personal team**, invisible until it
+  matters; its users also make teams there, and invite one another, to share applications. **Developer
+  portal › Users › Teams** lists them, read: their users choose their members on the portal.
 
-An individual developer never has to create a team to get a key: the portal gives each user an
-implicit **personal team** in the workspace, invisible until it matters.
+An API is owned by a team of the console only; an application made on the portal by a team of the
+portal, one made in the console by a team of the console. A member of the console is not added to a
+team of the portal, nor a user of the portal to a team of the console (`GET …/teams?side=console` or
+`?side=portal`).
+
+![The teams of the portal: the personal team of each of its users, and the teams they share](/img/screens/console-portal-teams.png)
 
 ## ACL tags
 

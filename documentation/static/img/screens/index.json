@@ -285,7 +285,7 @@
   },
   {
     "file": "console-ws-teams.png",
-    "title": "Workspace settings — teams"
+    "title": "Workspace settings — the teams of the console"
   },
   {
     "file": "console-ws-metadata.png",
@@ -321,7 +321,11 @@
   },
   {
     "file": "console-portal-users.png",
-    "title": "Developer portal — its users: the consumers of the workspace, given the console or not"
+    "title": "Developer portal — its users: the consumers of the workspace, beside the requests to join it"
+  },
+  {
+    "file": "console-portal-teams.png",
+    "title": "Developer portal — the teams of its users: the personal team of each one, and the teams they share"
   },
   {
     "file": "console-portal-settings.png",

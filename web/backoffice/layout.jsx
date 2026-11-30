@@ -84,7 +84,7 @@ function SearchPalette({ onClose }) {
             if (o.kind === 'plan') return { kind: 'plan', name: `${o.name} — ${o.api_name} ${o.version}`, to: `/ws/${ws}/apis/${o.api_id}/plans` };
             if (o.kind === 'application') return { kind: 'application', name: o.name, to: `/ws/${ws}/applications/${o.id}` };
             if (o.kind === 'subscription') return { kind: 'subscription', name: `${o.app_name} → ${o.api_name} (${o.status})`, to: `/ws/${ws}/subscriptions?open=${o.id}` };
-            if (o.kind === 'team') return { kind: 'team', name: o.name, to: `/ws/${ws}/settings/teams` };
+            if (o.kind === 'team') return { kind: 'team', name: o.name, to: o.side === 'portal' ? `/ws/${ws}/portal/teams/${o.id}` : `/ws/${ws}/settings/teams/${o.id}` };
             if (o.kind === 'credential') return { kind: 'credential', name: o.client_id, to: `/ws/${ws}/subscriptions?open=${o.id}` };
             return { kind: o.kind, name: o.name || o.id, to: `/ws/${ws}` };
           });

@@ -911,7 +911,7 @@ export function SettingsTab({ api, draft, setDraft, identity, setIdent, readOnly
   const { navigate } = useRouter();
   const toast = useToast();
   const confirm = useConfirm();
-  const teams = useLoad(() => wapi.get('/teams'), [slug]);
+  const teams = useLoad(() => wapi.get('/teams?side=console'), [slug]);
   const metaFields = useMetadataFields('api');
   const projection = useLoad(() => wapi.get(`/apis/${api.id}/projection`), [api.id]);
   const gwPage = useLocalPaging(projection.data?.gateway_deployments, { prefix: 'gwdeps', size: 10, text: (d) => `${d.snapshot_number != null ? `#${d.snapshot_number}` : ''} ${d.ref || ''} ${d.owner || ''} ${fmtDate(d.at)} ${d.id}` });
@@ -940,7 +940,7 @@ export function SettingsTab({ api, draft, setDraft, identity, setIdent, readOnly
             <TagsInput value={identity.tags} onChange={(v) => setIdent({ tags: v })} />
           </Setting>
           <Setting label={tr('Owning team')} help={tr('the producers of this team can edit the api')}>
-            <Select value={identity.team_id || ''} onChange={(v) => setIdent({ team_id: v || null })} options={[{ value: '', label: tr('no team') }, ...(teams.data || []).filter((t) => !t.personal).map((t) => ({ value: t.id, label: t.name }))]} disabled={readOnly} />
+            <Select value={identity.team_id || ''} onChange={(v) => setIdent({ team_id: v || null })} options={[{ value: '', label: tr('no team') }, ...(teams.data || []).map((t) => ({ value: t.id, label: t.name }))]} disabled={readOnly} />
           </Setting>
           <Setting label={tr('Catalogue visibility')} help={tr('who sees the api on the portal. Never projected on the gateway.')}>
             <Select

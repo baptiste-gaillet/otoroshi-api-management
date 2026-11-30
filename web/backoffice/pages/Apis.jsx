@@ -21,7 +21,7 @@ export function deploymentLabel(a) {
 function CreateApiModal({ onClose, onCreated }) {
   const { wapi, slug } = useWs();
   const toast = useToast();
-  const teams = useLoad(() => wapi.get('/teams'), [slug]);
+  const teams = useLoad(() => wapi.get('/teams?side=console'), [slug]);
   const [form, setForm] = useState({ name: '', version: '1.0.0', description: '', team_id: '', domain: '', contextPath: '/', tags: [] });
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
   const suggestedDomain = `${(form.name || 'my-api').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.oto.tools`;

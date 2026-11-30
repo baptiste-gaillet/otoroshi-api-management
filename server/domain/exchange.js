@@ -13,7 +13,7 @@ export { inlinePageFiles } from './page-files.js';
 export const EXPORT_KIND = 'otoroshi-apim.io/WorkspaceExport';
 
 export async function exportWorkspace(ws) {
-  const teams = await db`select id, name, description, personal, metadata from teams where workspace_id = ${ws.id} order by created_at`;
+  const teams = await db`select id, name, description, personal, side, metadata from teams where workspace_id = ${ws.id} order by created_at`;
   const apiRows = await db`select * from apis where workspace_id = ${ws.id} order by created_at`;
   const apis = [];
   for (const a of apiRows) {
@@ -63,7 +63,9 @@ export async function importWorkspace(ctx, ws, doc) {
   const stats = { teams: 0, apis: 0, pages: 0, snapshots: 0, applications: 0, subscriptions: 0 };
   await db.begin(async (tx) => {
     for (const t of doc.teams || []) {
-      await tx`insert into teams (id, workspace_id, name, description, personal, metadata) values (${t.id}, ${ws.id}, ${t.name}, ${t.description || ''}, ${!!t.personal}, ${t.metadata || {}})
+      // an export made before the sides: a personal team is the portal's, any other the console's
+      const side = t.side === 'portal' || t.side === 'console' ? t.side : t.personal ? 'portal' : 'console';
+      await tx`insert into teams (id, workspace_id, name, description, personal, side, metadata) values (${t.id}, ${ws.id}, ${t.name}, ${t.description || ''}, ${!!t.personal}, ${side}, ${t.metadata || {}})
         on conflict (id) do update set name = excluded.name, description = excluded.description`;
       stats.teams++;
     }

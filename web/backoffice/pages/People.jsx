@@ -163,36 +163,40 @@ function MemberList() {
 
 // ---------------------------------------------------------------- the portal
 
-// Developer portal › Users: the people of the portal, and — for its administrators — the people who
-// ask to join it
+// Developer portal › Users: the people of the portal, their teams, and — for its administrators — the
+// people who ask to join it
 export function PortalUsers() {
   const { isAdmin } = useWs();
   const [params, setParams] = useQuery();
   const pending = usePendingRequests();
-  const view = isAdmin && params.get('view') === 'requests' ? 'requests' : 'users';
+  const asked = params.get('view');
+  const view = asked === 'teams' ? 'teams' : isAdmin && asked === 'requests' ? 'requests' : 'users';
   const request = params.get('request');
   const member = params.get('member');
   return (
     <div className="col gap-16">
-      {isAdmin && (
-        <Seg
-          value={view}
-          onChange={(v) => setParams({ view: v === 'users' ? null : v, request: null, member: null, users_page: null, requests_page: null })}
-          options={[
-            { value: 'users', label: tr('Users') },
-            {
-              value: 'requests',
-              label: (
-                <span className="row" style={{ gap: 6 }}>
-                  {tr('Requests to join')}
-                  {pending > 0 && <span className="count">{pending}</span>}
-                </span>
-              ),
-            },
-          ]}
-        />
-      )}
-      {view === 'users' ? <UserList /> : <RequestList />}
+      <Seg
+        value={view}
+        onChange={(v) => setParams({ view: v === 'users' ? null : v, request: null, member: null, users_page: null, teams_page: null, requests_page: null })}
+        options={[
+          { value: 'users', label: tr('Users') },
+          { value: 'teams', label: tr('Teams') },
+          ...(isAdmin
+            ? [
+                {
+                  value: 'requests',
+                  label: (
+                    <span className="row" style={{ gap: 6 }}>
+                      {tr('Requests to join')}
+                      {pending > 0 && <span className="count">{pending}</span>}
+                    </span>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+      {view === 'users' ? <UserList /> : view === 'teams' ? <PortalTeamList /> : <RequestList />}
       {request && isAdmin && <RequestDrawer id={request} onClose={() => setParams({ request: null })} />}
       {member && isAdmin && <MemberDrawer id={member} title={tr('User of the portal')} onClose={() => setParams({ member: null })} />}
     </div>
@@ -291,6 +295,47 @@ function UserList() {
             </div>
           )
         }
+      </Loader>
+    </div>
+  );
+}
+
+// the teams of the portal: the personal team of each of its users, and the teams they make there to
+// share applications — read here, chosen by their users on the portal
+function PortalTeamList() {
+  const { wapi, slug } = useWs();
+  const state = useLoad(() => wapi.get('/teams?side=portal'), [slug]);
+  const page = useLocalPaging(state.data, { prefix: 'teams', size: 25, text: (t) => `${t.name} ${t.id} ${t.personal ? tr('personal') : ''}` });
+  return (
+    <div className="col gap-16">
+      <p className="muted small" style={{ margin: 0 }}>
+        <Tr text={'The teams of the users of the portal: the personal team of each one, which holds their own applications, and the teams they make there to share applications. The teams of the console are in {0}.'} args={[<Link key="l" className="link" to={`/ws/${slug}/settings/teams`}>{tr('Workspace settings › Teams')}</Link>]} />
+      </p>
+      <ListToolbar paging={page} placeholder={tr('search teams')} onReload={state.reload} loading={state.loading} />
+      <Loader state={state}>
+        {() => (
+          <div className="card">
+            {!page.items.length && <Empty title={page.q ? tr('No team matches') : tr('No team of the portal yet')} icon="users" />}
+            {page.items.map((t) => (
+              <Link key={t.id} to={`/ws/${slug}/portal/teams/${t.id}`} className="list-item clickable">
+                <Icon name="users" />
+                <div className="grow">
+                  <div className="bold">
+                    {t.name} {t.personal && <Badge>{tr('personal')}</Badge>}
+                  </div>
+                  <div className="faint tiny mono">
+                    <Tr text={'team:{0}'} args={[t.id]} />
+                  </div>
+                </div>
+                <span className="muted small">
+                  <Tr text={'{0} member(s)'} args={[t.members_count]} /> · <Tr text={'{0} application(s)'} args={[t.applications_count]} />
+                </span>
+                <Icon name="chevronRight" size={14} />
+              </Link>
+            ))}
+            <Pager paging={page} total={page.total} />
+          </div>
+        )}
       </Loader>
     </div>
   );

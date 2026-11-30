@@ -168,7 +168,7 @@ function requireUser(ctx) {
 }
 
 async function myApplicationIds(ctx) {
-  const apps = await applications.listApplications(ctx.workspace.id, { userId: ctx.user.id });
+  const apps = await applications.listApplications(ctx.workspace.id, { userId: ctx.user.id, side: 'portal' });
   return apps.map((a) => a.id);
 }
 
@@ -344,23 +344,23 @@ r.get('/apis/:api/asyncapi', async ({ ctx, params }) => {
 r.get('/teams', async ({ ctx }) => {
   requireUser(ctx);
   await identity.personalTeam(ctx, ctx.workspace.id, ctx.user);
-  const teams = await identity.listTeams(ctx.workspace.id, ctx.user.id);
+  const teams = await identity.listTeams(ctx.workspace.id, ctx.user.id, { side: 'portal' });
   return Promise.all(teams.map(async (t) => ({ ...t, members: await identity.teamMembers(t.id) })));
 });
 
 r.post('/teams', async ({ ctx, body }) => {
   requireUser(ctx);
-  return identity.createTeam(ctx, ctx.workspace.id, { name: body.name, description: body.description, ownerId: ctx.user.id });
+  return identity.createTeam(ctx, ctx.workspace.id, { name: body.name, description: body.description, ownerId: ctx.user.id, side: 'portal' });
 });
 
 r.post('/teams/:team/members', async ({ ctx, params, body }) => {
   requireUser(ctx);
   const team = await identity.findTeam(ctx.workspace.id, params.team);
-  if (!team || !(await identity.isTeamMember(team.id, ctx.user.id))) throw notFound('team not found');
+  if (!team || team.side !== 'portal' || !(await identity.isTeamMember(team.id, ctx.user.id))) throw notFound('team not found');
   if (team.personal) throw badRequest('a personal team cannot have other members: create a team');
-  // an invitation must not reveal whether an email exists elsewhere
+  // an invitation must not reveal whether an email exists elsewhere — nor who is a member of the console
   const user = await identity.findUserByEmail(body.email || '');
-  if (!user || !(await identity.membership(ctx.workspace.id, user.id))) return { invited: true };
+  if (!user || !identity.PORTAL_ROLES.includes(await identity.membership(ctx.workspace.id, user.id))) return { invited: true };
   await identity.setTeamMember(ctx, team, user.id, 'member');
   return { invited: true };
 });
@@ -369,7 +369,7 @@ r.post('/teams/:team/members', async ({ ctx, params, body }) => {
 
 r.get('/applications', async ({ ctx }) => {
   requireUser(ctx);
-  return applications.listApplications(ctx.workspace.id, { userId: ctx.user.id });
+  return applications.listApplications(ctx.workspace.id, { userId: ctx.user.id, side: 'portal' });
 });
 
 r.post('/applications', async ({ ctx, body }) => {
@@ -433,7 +433,7 @@ const mySub = async (ctx, id) => {
 r.get('/apis/:api/my-subscriptions', async ({ ctx, params }) => {
   if (!ctx.user || !ctx.role) return [];
   const entry = await findEntry(ctx, params.api);
-  const apps = await applications.listApplications(ctx.workspace.id, { userId: ctx.user.id });
+  const apps = await applications.listApplications(ctx.workspace.id, { userId: ctx.user.id, side: 'portal' });
   const ids = new Set(apps.map((a) => a.id));
   const subs = await db`select s.id, s.plan_id, s.auth_kind, s.status, s.request->>'plan_name' as plan_name, s.application_id
     from subscriptions s where s.api_id = ${entry.row.id} and s.status = 'active'`;

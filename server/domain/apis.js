@@ -9,7 +9,7 @@ import { audit } from './audit.js';
 import { notifySubscribers } from './notifications.js';
 import { diff } from './diff.js';
 import { defaultDraft, defaultPlan, normalizeDraft, SERVED_STATUSES, validateDraft, VISIBILITIES } from './model.js';
-import { isTeamMember } from './identity.js';
+import { isTeamMember, requireConsoleTeam } from './identity.js';
 import { resolveGroups } from './policyGroups.js';
 import { resolveResources } from './resources.js';
 import { threatWarnings } from '../otoroshi/threats.js';
@@ -66,6 +66,7 @@ export async function createApi(ctx, workspaceId, input) {
   const slug = slugify(input.slug || name);
   const exists = await db`select 1 from apis where workspace_id = ${workspaceId} and slug = ${slug} and version = ${version}`;
   if (exists.length) throw conflict(`api ${slug} ${version} already exists`);
+  await requireConsoleTeam(workspaceId, input.team_id);
   const draft = normalizeDraft(
     input.draft ||
       defaultDraft({
@@ -108,6 +109,7 @@ export async function updateApi(ctx, api, patch) {
     if (patch[k] !== undefined) next[k] = patch[k];
   });
   if (!VISIBILITIES.includes(next.visibility)) throw badRequest('invalid visibility');
+  if (patch.team_id && patch.team_id !== api.team_id) await requireConsoleTeam(api.workspace_id, patch.team_id);
   if (patch.metadata !== undefined) next.metadata = await checkValues(api.workspace_id, 'api', patch.metadata);
   if (patch.draft) next.draft = normalizeDraft(patch.draft);
   const rows = await db`update apis set name = ${next.name}, description = ${next.description}, tags = ${next.tags},

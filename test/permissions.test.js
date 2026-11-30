@@ -115,7 +115,9 @@ describe('a producer', () => {
   test('cannot join a team it does not own; an owner chooses its members', async () => {
     expect((await as('bob', 'POST', `/workspaces/${WS}/teams/${ids.teamA}/members`, { email: email('bob') })).status).toBe(403);
     expect((await as('bob', 'PUT', `/workspaces/${WS}/teams/${ids.teamA}`, { name: 'mine now' })).status).toBe(403);
-    expect((await as('bob', 'POST', `/workspaces/${WS}/teams/${ids.teamB}/members`, { email: email('carl') })).status).toBe(200);
+    expect((await as('bob', 'POST', `/workspaces/${WS}/teams/${ids.teamB}/members`, { email: email('alice') })).status).toBe(200);
+    // a team of the console takes the members of the console: not carl, a user of the portal
+    expect((await as('bob', 'POST', `/workspaces/${WS}/teams/${ids.teamB}/members`, { email: email('carl') })).status).toBe(400);
     expect((await as('bob', 'DELETE', `/workspaces/${WS}/teams/${ids.teamB}`)).status).toBe(403);
   });
 

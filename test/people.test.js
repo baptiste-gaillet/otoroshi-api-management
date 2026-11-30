@@ -78,12 +78,13 @@ beforeAll(async () => {
   ids.app = app.body.id;
   ids.personalTeam = app.body.team_id;
   ids.sub = (await portal('POST', '/subscriptions', { api_id: api.id, plan_id: ids.plan, application_id: ids.app }, signed.cookie)).body.id;
-  // and a team she shares with Erin, a producer
+  // then she works in the console too, a producer, in a team she shares with Erin — a team of the
+  // console takes the members of the console
   await ok('POST', `/workspaces/${WS}/members`, { ...ERIN, role: 'producer' });
   ids.erin = (await ok('GET', `/users?q=${encodeURIComponent(ERIN.email)}`)).items[0].id;
   ids.shared = (await ok('POST', `/workspaces/${WS}/teams`, { name: 'Logistics', owner_id: ids.erin })).id;
-  await ok('POST', `/workspaces/${WS}/teams/${ids.shared}/members`, { user_id: ids.dana });
   await ok('POST', `/workspaces/${WS}/members`, { email: DANA.email, role: 'producer' });
+  await ok('POST', `/workspaces/${WS}/teams/${ids.shared}/members`, { user_id: ids.dana });
   ids.danaToken = await tokenOf(DANA);
   ids.erinToken = await tokenOf(ERIN);
 });
@@ -150,6 +151,62 @@ describe('the console and the portal', () => {
     } finally {
       await ok('POST', `/workspaces/${WS}/members`, { user_id: ids.erin, role: 'producer' });
     }
+  });
+});
+
+// a team is of the console or of the portal, from its making, and the two never mix
+describe('the teams of the console and of the portal', () => {
+  const sideOf = async (id) => (await ok('GET', `/workspaces/${WS}/teams/${id}`)).side;
+
+  test('a team made in the console is the console’s; a personal team, and a team made on the portal, the portal’s', async () => {
+    expect(await sideOf(ids.shared)).toBe('console');
+    ids.fayCookie = (await portal('POST', '/auth/login', { email: FAY.email, password: FAY.password })).cookie;
+    const mine = (await portal('GET', '/teams', null, ids.fayCookie)).body;
+    expect(mine.map((t) => [t.personal, t.side])).toEqual([[true, 'portal']]);
+    ids.fayPersonal = mine[0].id;
+    ids.fayTeam = (await portal('POST', '/teams', { name: 'Fay and friends' }, ids.fayCookie)).body.id;
+    expect(await sideOf(ids.fayTeam)).toBe('portal');
+    const consoleSide = (await ok('GET', `/workspaces/${WS}/teams?side=console`)).map((t) => t.id);
+    const portalSide = (await ok('GET', `/workspaces/${WS}/teams?side=portal`)).map((t) => t.id);
+    expect(consoleSide).toContain(ids.shared);
+    expect(consoleSide).not.toContain(ids.fayTeam);
+    expect(portalSide).toEqual(expect.arrayContaining([ids.fayPersonal, ids.fayTeam]));
+    expect(portalSide).not.toContain(ids.shared);
+    expect((await call('GET', `/workspaces/${WS}/teams?side=both`)).status).toBe(400);
+  });
+
+  test('a team takes the people of its side only', async () => {
+    // a user of the portal in a team of the console, a member of the console in a team of the portal: refused
+    const intoConsole = await call('POST', `/workspaces/${WS}/teams/${ids.shared}/members`, { user_id: ids.fay });
+    expect(intoConsole.status).toBe(400);
+    expect(intoConsole.body.error).toContain('a team of the console takes the members of the console');
+    const intoPortal = await call('POST', `/workspaces/${WS}/teams/${ids.fayTeam}/members`, { user_id: ids.erin });
+    expect(intoPortal.status).toBe(400);
+    // a person of no workspace is no longer made a user of the portal by a team
+    const stranger = await call('POST', `/workspaces/${WS}/teams/${ids.shared}/members`, { email: `nobody-${RUN}@people.test` });
+    expect(stranger.status).toBe(404);
+    // on the portal, inviting a member of the console says nothing, and does nothing
+    expect((await portal('POST', `/teams/${ids.fayTeam}/members`, { email: ERIN.email }, ids.fayCookie)).body).toEqual({ invited: true });
+    expect((await ok('GET', `/workspaces/${WS}/teams/${ids.fayTeam}`)).members.map((m) => m.email)).toEqual([FAY.email]);
+    // nor is a team of the console the portal's to share
+    await expect(portal('POST', `/teams/${ids.shared}/members`, { email: FAY.email }, ids.fayCookie)).rejects.toThrow('404');
+    // the owner of a team made in the console is a member of the console
+    expect((await call('POST', `/workspaces/${WS}/teams`, { name: 'Not hers', owner_id: ids.fay })).status).toBe(400);
+  });
+
+  test('an API is owned by a team of the console; an application by a team of its side', async () => {
+    expect((await call('POST', `/workspaces/${WS}/apis`, { name: 'Owned by Fay', version: '1.0.0', team_id: ids.fayTeam, domain: `fay-${RUN}.oto.tools`, contextPath: '/' })).status).toBe(400);
+    expect((await call('PUT', `/workspaces/${WS}/apis/${ids.api}`, { team_id: ids.fayPersonal })).status).toBe(400);
+    // the console makes no application for a team of the portal, the portal none for a team of the console
+    expect((await call('POST', `/workspaces/${WS}/applications`, { name: 'For Fay', team_id: ids.fayTeam })).status).toBe(400);
+    await expect(portal('POST', '/applications', { name: 'Into the console', team_id: ids.shared }, ids.fayCookie)).rejects.toThrow('400');
+    const app = (await portal('POST', '/applications', { name: 'Fay weather', team_id: ids.fayTeam }, ids.fayCookie)).body;
+    expect(app.team_id).toBe(ids.fayTeam);
+    // a member of the console on the portal: the teams of the portal only, not the console's
+    const erin = (await portal('POST', '/auth/login', { email: ERIN.email, password: ERIN.password })).cookie;
+    const theirs = (await portal('GET', '/teams', null, erin)).body;
+    expect(theirs.every((t) => t.side === 'portal')).toBe(true);
+    expect(theirs.map((t) => t.id)).not.toContain(ids.shared);
   });
 });
 

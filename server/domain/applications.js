@@ -12,14 +12,17 @@ import { enqueue, registerTaskHandler } from './tasks.js';
 import { DERIVED_PATHS, oto } from '../otoroshi/client.js';
 import { IDENTITY_KINDS, applicationCertificates } from '../otoroshi/projection.js';
 
-export async function listApplications(workspaceId, { userId = null, teamId = null } = {}) {
-  return db`select a.*, t.name as team_name, t.personal as team_personal,
+// the applications of a workspace — of a person's teams, of a team, of one side (the portal shows its
+// own teams' only)
+export async function listApplications(workspaceId, { userId = null, teamId = null, side = null } = {}) {
+  return db`select a.*, t.name as team_name, t.personal as team_personal, t.side as team_side,
       (select count(*)::int from subscriptions s where s.application_id = a.id and s.status = 'active') as active_subscriptions,
       (select count(*)::int from subscriptions s where s.application_id = a.id and s.status = 'pending') as pending_subscriptions
     from applications a join teams t on t.id = a.team_id
     where a.workspace_id = ${workspaceId}
       and (${userId}::text is null or exists (select 1 from team_members tm where tm.team_id = a.team_id and tm.user_id = ${userId}))
       and (${teamId}::text is null or a.team_id = ${teamId})
+      and (${side}::text is null or t.side = ${side})
     order by a.name`;
 }
 
@@ -90,6 +93,9 @@ export async function createApplication(ctx, workspaceId, input) {
   if (!input.team_id) throw badRequest('team_id is required');
   const team = await findTeam(workspaceId, input.team_id);
   if (!team) throw badRequest('unknown team');
+  // made on the portal, the application of a team of the portal; anywhere else, of a team of the console
+  const side = ctx.via === 'portal' ? 'portal' : 'console';
+  if (team.side !== side) throw badRequest(side === 'portal' ? 'a team of the console owns no application of the portal' : 'a team of the portal: its applications are made on the portal');
   if (!(ctx.user?.is_admin || ctx.role === 'admin') && !(await isTeamMember(team.id, ctx.user.id)))
     throw forbidden('you are not a member of this team');
   // a consumer only fills the fields the portal shows; the producer side fills the others later
