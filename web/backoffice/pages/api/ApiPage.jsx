@@ -246,7 +246,9 @@ function ApiEditor({ api, tab, item, reload }) {
         </Callout>
       )}
       <div className="mb-16">
-        <Tabs tabs={groupTabs} value={group.id} onChange={goGroup} />
+        <div className="api-group-tabs">
+          <Tabs tabs={groupTabs} value={group.id} onChange={goGroup} />
+        </div>
         {group.tabs.length > 1 && <SubTabs tabs={tabs.filter((t) => group.tabs.includes(t.id))} value={tab} onChange={go} label={group.label} />}
       </div>
       {tab === 'overview' && <OverviewTab {...ctx} />}
