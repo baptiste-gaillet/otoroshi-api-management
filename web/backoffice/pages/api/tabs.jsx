@@ -592,7 +592,11 @@ export function PluginModal({ value, catalog, onSave, onClose }) {
   const form = useLoad(() => (meta ? rootApi.get(`/gateway/plugins/${encodeURIComponent(meta.id)}`).catch(() => null) : Promise.resolve(null)), [meta?.id]);
   const schema = form.data?.id === meta?.id ? form.data?.configSchema : null;
   const hasForm = !!schema && formFields(schema).length > 0;
-  const shown = hasForm ? view : 'json';
+  // the description on its way: neither the form nor the json yet — an editor mounted then dropped at
+  // once trips the code editor
+  const describing = !!meta && form.loading && form.data?.id !== meta.id;
+  // no plugin chosen yet: nothing to configure
+  const shown = !p.plugin ? 'none' : describing ? 'describing' : hasForm ? view : 'json';
   let parsed = null;
   let jsonError = null;
   try {
@@ -698,7 +702,11 @@ export function PluginModal({ value, catalog, onSave, onClose }) {
           />
         )}
       </div>
-      {shown === 'form' ? (
+      {shown === 'none' ? (
+        <div className="panel muted small">{tr('Choose a plugin: its configuration shows here.')}</div>
+      ) : shown === 'describing' ? (
+        <div className="panel muted small">{tr('Reading the description of the plugin…')}</div>
+      ) : shown === 'form' ? (
         <div className="col gap-6">
           <div className="panel">
             <PluginForm key={formKey} schema={schema} flow={form.data.configFlow} value={parsed} onChange={(obj) => setConfig(JSON.stringify(obj, null, 2))} />

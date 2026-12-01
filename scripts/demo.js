@@ -89,6 +89,41 @@ if (payments.available && !payments.account) {
   console.log(`default   payments through a ${payments.provider} Stripe account`);
 }
 
+// an entity of the gateway that is not the product's — an auth module an operator made, the company's
+// directory — made usable by the default workspace: its flows reference it from the forms of their
+// plugins (Workspace settings › Gateway entities). Made on the Otoroshi of the development stack, with
+// its admin key
+const OTOROSHI = (process.env.OTOROSHI_DEMO_URL || 'http://localhost:8080').replace(/\/$/, '');
+const otoroshi = async (method, path, body) => {
+  const res = await fetch(`${OTOROSHI}${path}`, {
+    method,
+    headers: { host: 'otoroshi-api.oto.tools', authorization: `Basic ${btoa('apim-admin-client:apim-admin-secret')}`, 'content-type': 'application/json' },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  return res.ok ? res.json().catch(() => null) : null;
+};
+const DIRECTORY = 'demo_corporate_directory';
+const AUTH_MODULES = '/apis/security.otoroshi.io/v1/auth-modules';
+if (!(await otoroshi('GET', `${AUTH_MODULES}/${DIRECTORY}`))) {
+  const template = await otoroshi('GET', `${AUTH_MODULES}/_template?type=basic`);
+  if (template) {
+    await otoroshi('POST', AUTH_MODULES, {
+      ...template,
+      id: DIRECTORY,
+      name: 'Corporate directory',
+      desc: 'the accounts of the company — an operator made it, the product references it',
+      users: [],
+    });
+    console.log('gateway   auth module Corporate directory');
+  }
+}
+const entities = await call('GET', '/workspaces/default/gateway-entities');
+if (entities.gateway && !entities.usable.some((u) => u.id === DIRECTORY)) {
+  const items = entities.usable.filter((u) => u.scope === 'workspace').map((u) => ({ type: u.type, id: u.id }));
+  await call('PUT', '/workspaces/default/gateway-entities', { items: [...items, { type: 'security.otoroshi.io/auth-modules', id: DIRECTORY }] }).catch((e) => console.warn(`default   gateway entities: ${e.message}`));
+  console.log('default   the auth module Corporate directory usable in its flows');
+}
+
 // what the screens show beyond the apis: an event-driven api, a dictionary, a shared resource, the
 // catalogue of the portal, and activity for every dashboard
 await import('./demo-activity.js');

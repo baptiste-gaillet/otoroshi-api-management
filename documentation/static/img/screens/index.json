@@ -296,6 +296,10 @@
     "title": "Workspace settings — typed metadata fields"
   },
   {
+    "file": "console-ws-entities.png",
+    "title": "Workspace settings — the entities of the gateway its flows may reference: the auth modules of the gateway, one made usable"
+  },
+  {
     "file": "console-ws-payments.png",
     "title": "Workspace settings — payments: the Stripe account the paid plans are sold with, and what Stripe said"
   },

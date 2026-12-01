@@ -3,6 +3,25 @@
 The notes of each release: the section of a version is the body of its GitHub release
 (`.github/workflows/release.yaml`).
 
+## Unreleased
+
+- **The entities of the gateway a workspace may reference from its flows** (#7): many plugins work
+  with another entity of the gateway — the `Authentication` plugin an auth module, others a
+  certificate, a workflow, an AI provider, a threat policy. A workspace administrator makes them
+  usable kind by kind (**Workspace settings › Gateway entities**), an installation administrator for
+  every workspace (**Global settings › Gateway entities**); the forms of the plugins offer them by
+  name, filtered as each plugin asks, instead of an id to type; a flow — or a policy group — that
+  references another one, or an entity the gateway no longer has, is not published. The kinds come
+  from the gateway (`GET /apis/entities`), its extensions included; the older endpoints of the forms
+  by a list of correspondences. The plugins of the core whose description does not name their
+  references — `Authentication`, the JWE and Izanami plugins, the Otoroshi challenge… — are completed
+  by the product, nested fields included, from the forms of the backoffice of Otoroshi
+  (`bun scripts/known-references.js ../otoroshi` keeps the list in step). The admin API
+  (`…/gateway-entities`, `/api/gateway/entities`), `otoroshi-apim gateway-entities`, the export of a
+  workspace. Upgrading: the entities the drafts of a workspace — its APIs, its policy groups — already
+  reference are made usable there at the first start, once the gateway answers (a task of the queue),
+  so that they go on being published. Two migrations of the database.
+
 ## 0.3.0 — beta
 
 The console and the portal apart — the members of a workspace and the users of its portal, their

@@ -116,6 +116,17 @@ directory it starts in (`--no-compile-autoload-dotenv`, `--no-compile-autoload-b
 `VARIABLES` there — `test/config-file.test.js` fails otherwise. The development stack itself runs
 `bun` from the clone, with the variables of `mise.toml`.
 
+## The references of the plugins of the core
+
+Some plugins of the core describe their references to other entities in the forms of the backoffice
+of Otoroshi only (`javascript/src/forms/ng_plugins`), not in the description its admin API serves:
+`server/otoroshi/known-references.js` completes them. When Otoroshi changes, compare the list with its
+forms, from a clone of Otoroshi beside the repository:
+
+```bash
+bun scripts/known-references.js ../otoroshi   # the reference fields the list misses, or that changed
+```
+
 ## A release
 
 Its notes first, written by hand: the section `## Unreleased` of `CHANGELOG.md` renamed

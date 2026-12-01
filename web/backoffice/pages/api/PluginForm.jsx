@@ -3,8 +3,10 @@
 // truth: the form edits the fields the description lists, keeps every other key as is, and never
 // changes the type of a value already there (the descriptions are sometimes looser than the
 // plugins: a field described as a string can hold a number).
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Link } from '../../../shared/router.jsx';
 import { Badge, Field, Icon, Input, NumberInput, Select, Switch, TagsInput } from '../../../shared/ui.jsx';
+import { useWs } from '../../context.jsx';
 import { CodeEditor } from '../../../shared/code-editor.jsx';
 import { tr, Tr } from '../../../shared/i18n.jsx';
 
@@ -64,6 +66,8 @@ function SchemaField({ name, spec, value, onChange }) {
   const hint = spec.help || spec.props?.help || spec.props?.subTitle || null;
   const placeholder = spec.props?.placeholder || spec.placeholder || '';
   const kind = kindOf(spec, value);
+  // a reference to another entity of the gateway: the ones the workspace may use
+  if (spec.props?.optionsFrom && (kind === 'string' || kind === 'strings')) return <ReferenceField label={label} hint={hint} placeholder={placeholder} from={spec.props.optionsFrom} many={kind === 'strings'} value={value} onChange={onChange} />;
   if (kind === 'bool')
     return (
       <div className="col gap-4">
@@ -112,6 +116,87 @@ function SchemaField({ name, spec, value, onChange }) {
   if (kind === 'form') return <FormGroup label={label} hint={hint} spec={spec} value={value} onChange={onChange} />;
   if (kind === 'forms') return <FormList label={label} hint={hint} spec={spec} value={value} onChange={onChange} />;
   return <JsonField label={label} hint={hint} value={value} onChange={onChange} />;
+}
+
+// what a field that references entities of the gateway offers, asked once per endpoint and workspace
+const offered = new Map();
+function useOffered(from) {
+  const { wapi, slug } = useWs();
+  const key = `${slug} ${from}`;
+  const [state, setState] = useState(() => offered.get(key) || null);
+  useEffect(() => {
+    if (offered.has(key)) return setState(offered.get(key));
+    let live = true;
+    wapi
+      .get(`/gateway-entities/options?from=${encodeURIComponent(from)}`)
+      .catch(() => ({ known: false, options: [] }))
+      .then((r) => {
+        offered.set(key, r);
+        setTimeout(() => offered.delete(key), 30000);
+        if (live) setState(r);
+      });
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return state;
+}
+
+// a reference — or several — to entities of the gateway: the ones made usable in the workspace, by name;
+// a kind the product does not know, or none made usable, an id typed as before
+function ReferenceField({ label, hint, placeholder, from, many, value, onChange }) {
+  const { slug } = useWs();
+  const o = useOffered(from);
+  const where = (
+    <Link key="w" className="link" to={`/ws/${slug}/settings/entities`}>
+      {tr('Workspace settings › Gateway entities')}
+    </Link>
+  );
+  if (!o || !o.known || !o.options.length) {
+    const why = !o
+      ? hint
+      : !o.known
+        ? hint || tr('an id of an entity of the gateway')
+        : <Tr text={'an id — no {0} entity is usable in this workspace yet: {1}'} args={[o.kind, where]} />;
+    return many ? (
+      <Field label={label} hint={why}>
+        <TagsInput value={value || []} onChange={onChange} placeholder={placeholder || tr('add and press enter')} />
+      </Field>
+    ) : (
+      <Field label={label} hint={why}>
+        <Input value={value ?? ''} onChange={(x) => onChange(x === '' && value == null ? null : x)} placeholder={placeholder} aria-label={label} mono />
+      </Field>
+    );
+  }
+  const name = (x) => {
+    const opt = o.options.find((y) => y.id === x);
+    return opt ? `${opt.name}${opt.present === false ? ` — ${tr('no longer on the gateway')}` : ''}` : `${x} — ${tr('not usable in this workspace')}`;
+  };
+  const help = hint || <Tr text={'the {0} entities usable in this workspace — {1}'} args={[o.kind, where]} />;
+  if (many) {
+    const chosen = Array.isArray(value) ? value : [];
+    const others = chosen.filter((x) => !o.options.some((y) => y.id === x));
+    return (
+      <Field label={label} hint={help}>
+        <div className="col gap-4">
+          {[...o.options.map((y) => y.id), ...others].map((id) => (
+            <Switch key={id} checked={chosen.includes(id)} onChange={(on) => onChange(on ? [...chosen, id] : chosen.filter((x) => x !== id))} label={name(id)} />
+          ))}
+        </div>
+      </Field>
+    );
+  }
+  const current = value && !o.options.some((y) => y.id === value) ? [{ value, label: name(value) }] : [];
+  return (
+    <Field label={label} hint={help}>
+      <Select
+        value={value ?? ''}
+        onChange={(x) => onChange(x === '' ? null : x)}
+        options={[{ value: '', label: '—' }, ...o.options.map((y) => ({ value: y.id, label: name(y.id) })), ...current]}
+        aria-label={label}
+      />
+    </Field>
+  );
 }
 
 // a map of strings (headers, users…): ordered rows, an empty name is not written

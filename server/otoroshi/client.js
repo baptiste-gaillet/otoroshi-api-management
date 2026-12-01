@@ -1,6 +1,7 @@
 // The Otoroshi Admin API client. One installation drives one Otoroshi cluster, reached with
 // an administration key. The settings are installation-level and editable at runtime.
 
+import { withKnownReferences } from './known-references.js';
 import { config } from '../config.js';
 import { db } from '../db/index.js';
 import { open } from '../domain/secrets.js';
@@ -153,6 +154,8 @@ export async function gatewayPlugins() {
   if (!all) return pluginCatalog.list || [];
   const list = (Array.isArray(all) ? all : all.plugins || [])
     .filter((p) => (p.plugin_type || p.pluginType) === 'ng' || String(p.id || '').startsWith('cp:otoroshi.next'))
+    // the references the description of a plugin of the core does not carry (known-references.js)
+    .map(withKnownReferences)
     .sort((a, b) => String(a.name).localeCompare(String(b.name)));
   pluginCatalog = { at: Date.now(), list };
   return list;

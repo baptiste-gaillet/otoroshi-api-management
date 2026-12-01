@@ -839,6 +839,33 @@ alter table workspaces add column api_domains jsonb not null default '[]';
 alter table audit_exporters add column managed_by text;
 `,
   },
+  {
+    version: '0030_gateway_entity_refs',
+    sql: `
+-- the entities of the gateway a workspace may reference from the plugins of its flows — consumed,
+-- never owned: their type (group/plural of the gateway), their id, their name as last read; without a
+-- workspace, every workspace may
+create table gateway_entity_refs (
+  workspace_id text references workspaces(id) on delete cascade,
+  type text not null,
+  entity_id text not null,
+  name text not null default '',
+  attributes jsonb not null default '{}',
+  created_by text,
+  created_at timestamptz not null default now()
+);
+create unique index gateway_entity_refs_unique on gateway_entity_refs (coalesce(workspace_id, ''), type, entity_id);
+`,
+  },
+  {
+    version: '0031_gateway_entity_refs_upgrade',
+    sql: `
+-- an installation that upgrades: what the flows of a workspace already reference is made usable there,
+-- once, when the gateway answers (server/otoroshi/usable.js) — its drafts go on being published
+insert into tasks (id, kind, payload, dedupe_key)
+values ('task_' || replace(gen_random_uuid()::text, '-', ''), 'adopt_gateway_entity_refs', '{}', 'adopt_gateway_entity_refs');
+`,
+  },
 ];
 
 export const analyticsMigrations = [

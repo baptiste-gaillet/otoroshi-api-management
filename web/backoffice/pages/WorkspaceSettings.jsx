@@ -10,6 +10,7 @@ import { ListToolbar, Pager, useLocalPaging } from '../../shared/lists.jsx';
 import { tr, Tr } from '../../shared/i18n.jsx';
 import { PaymentsSettings } from './Payments.jsx';
 import { ConsoleMembers } from './People.jsx';
+import { GatewayEntities } from './GatewayEntities.jsx';
 import { WorkspaceEmail } from './Email.jsx';
 import { WebhooksSettings } from './Webhooks.jsx';
 
@@ -971,11 +972,17 @@ function Exchange() {
   );
 }
 
+// the entities of the gateway its flows may reference: chosen by its administrators, read by its producers
+function WorkspaceGatewayEntities() {
+  const { wapi, isAdmin } = useWs();
+  return <GatewayEntities client={wapi} scope="workspace" canEdit={isAdmin} />;
+}
+
 export function WorkspaceSettingsPage({ tab }) {
   const { slug, ws, isAdmin } = useWs();
   const { navigate } = useRouter();
   // a producer reads the settings it may not change; catalogs and the export are an administrator's
-  const tabs = isAdmin ? ['general', 'members', 'teams', 'metadata', 'payments', 'email', 'webhooks', 'catalogs', 'export'] : ['general', 'members', 'teams', 'metadata', 'payments'];
+  const tabs = isAdmin ? ['general', 'members', 'teams', 'metadata', 'entities', 'payments', 'email', 'webhooks', 'catalogs', 'export'] : ['general', 'members', 'teams', 'metadata', 'entities', 'payments'];
   const allowed = tabs.includes(tab);
   return (
     <div className="page">
@@ -983,7 +990,7 @@ export function WorkspaceSettingsPage({ tab }) {
       <div className="tabs mb-16">
         {tabs.map((t) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => navigate(`/ws/${slug}/settings/${t}`)}>
-            {t === 'export' ? tr('Export / import') : tr(t[0].toUpperCase() + t.slice(1))}
+            {t === 'export' ? tr('Export / import') : t === 'entities' ? tr('Gateway entities') : tr(t[0].toUpperCase() + t.slice(1))}
           </button>
         ))}
       </div>
@@ -991,6 +998,7 @@ export function WorkspaceSettingsPage({ tab }) {
       {tab === 'members' && <ConsoleMembers />}
       {tab === 'teams' && <Teams />}
       {tab === 'metadata' && <MetadataSettings />}
+      {tab === 'entities' && <WorkspaceGatewayEntities />}
       {tab === 'payments' && <PaymentsSettings />}
       {tab === 'email' && allowed && <WorkspaceEmail />}
       {tab === 'webhooks' && allowed && <WebhooksSettings />}

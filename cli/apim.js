@@ -48,6 +48,15 @@ Commands:
   gateway setup                        what the product needs on the gateway, created or repaired:
 ${SETUP_HELP}
   workspaces list
+  gateway-entities list (<ws> | --installation)
+                                       the entities of the gateway the flows may reference: a workspace's and
+                                       every workspace's (--installation, these alone)
+  gateway-entities kinds (<ws> | --installation)
+                                       the kinds of entity the plugins of the gateway reference
+  gateway-entities candidates (<ws> | --installation) <type>
+                                       the entities of a kind on the gateway (type: group/plural, e.g.
+                                       security.otoroshi.io/auth-modules), each usable or not
+  gateway-entities add|remove (<ws> | --installation) <type> <id>
   workspaces domains <ws> [<domain>… | --none]
                                        the domains its APIs may be served on (api.example.com, *.example.com):
                                        printed, set, or none (any domain)
@@ -340,6 +349,39 @@ async function main() {
       console.log(formatSetup(report));
       if (failed(report)) process.exit(1);
       return;
+    }
+    case 'gateway-entities': {
+      // a workspace, or the installation: what every workspace may reference
+      const installation = flags.installation !== undefined && flags.installation !== false;
+      const base = installation ? '/gateway/entities' : `${ws(a1)}/gateway-entities`;
+      // --installation reads the word after it as its value: the type, then
+      const [type, id] = !installation ? [a2, a3] : typeof flags.installation === 'string' ? [flags.installation, a1] : [a1, a2];
+      if (sub === 'list' || !sub) {
+        const r = await call('GET', base);
+        if (OUTPUT !== 'table') return print(r.usable);
+        const kinds = new Map(r.types.map((t) => [t.type, t.kind]));
+        return print(r.usable, [['kind', (u) => kinds.get(u.type) || u.type], ['id', 'id'], ['name', 'name'], ['usable', (u) => (u.scope === 'installation' ? 'every workspace' : 'this workspace')]]);
+      }
+      if (sub === 'kinds') {
+        const r = await call('GET', base);
+        return print(r.types, [['kind', 'kind'], ['type', 'type'], ['plugins', (t) => t.plugins.length]]);
+      }
+      if (sub === 'candidates') {
+        const list = await call('GET', `${base}/candidates?type=${encodeURIComponent(need(type, '<type>'))}`);
+        return print(list, [['id', 'id'], ['name', 'name'], ['usable', (e) => (e.usable === 'installation' ? 'every workspace' : e.usable ? 'yes' : '')]]);
+      }
+      if (sub === 'add' || sub === 'remove') {
+        need(type, '<type>');
+        need(id, '<id>');
+        const scope = installation ? 'installation' : 'workspace';
+        const mine = (await call('GET', base)).usable.filter((u) => u.scope === scope).map((u) => ({ type: u.type, id: u.id }));
+        const rest = mine.filter((u) => !(u.type === type && u.id === id));
+        const items = sub === 'add' ? [...rest, { type, id }] : rest;
+        const r = await call('PUT', base, { items });
+        if (OUTPUT !== 'table') return print(r);
+        return console.log(`${id}: ${sub === 'add' ? 'usable' : 'no longer usable'} ${installation ? 'in every workspace' : `in ${a1}`}`);
+      }
+      throw new Error('gateway-entities list|kinds|candidates|add|remove');
     }
     case 'workspaces': {
       if (sub === 'domains') {

@@ -55,6 +55,10 @@ export async function updateGroup(ctx, group, patch) {
 
 export async function publishGroup(ctx, group, { comment = '' } = {}) {
   if (!group.draft.plugins?.length) throw badRequest('an empty group cannot be published');
+  // the entities of the gateway its plugins reference: usable in the workspace, and still there
+  const { referenceProblems } = await import('../otoroshi/usable.js');
+  const problems = await referenceProblems(group.workspace_id, group.draft.plugins, { label: `policy group "${group.name}"` });
+  if (problems.length) throw badRequest(problems.map((p) => p.message).join('; '), { errors: problems });
   const last = (await db`select * from policy_group_versions where group_id = ${group.id} order by number desc limit 1`)[0];
   if (last && diff(last.plugins, group.draft.plugins).length === 0) throw conflict('nothing to publish: the draft is identical to the last version');
   const number = (last?.number || 0) + 1;

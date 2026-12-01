@@ -27,6 +27,7 @@ import { runDriftDetection, driftReports, unmanagedApis, adoptedName, draftFromO
 import { buildOtoroshiApi, derivedEntities } from '../otoroshi/projection.js';
 import { exportWorkspace, importWorkspace, apiDocument, applyApiDocument, kubernetesResource } from '../domain/exchange.js';
 import { MANAGED_MESSAGE, declaredState, managed as managedSection } from '../domain/declared.js';
+import * as usable from '../otoroshi/usable.js';
 import { gatewayBaseUrl } from './portal-api.js';
 import { consoleAuth, invalidateAuthSettings } from '../auth/settings.js';
 import * as email from '../domain/email.js';
@@ -275,6 +276,37 @@ r.get('/gateway/references', async ({ ctx }) => {
     authModules: (auths || []).map((a) => ({ id: a.id, name: a.name, type: a.type })),
     keyPairs: (certs || []).filter((c) => c.keypair).map((c) => ({ id: c.id, name: c.name })),
   };
+});
+
+// ---------------------------------------------------------------- the entities of the gateway a workspace may reference
+
+// the kinds the plugins of the gateway reference, and what is usable; the gateway down, none of the kinds
+async function entitiesView(workspaceId) {
+  const types = await usable.referencedTypes().catch(() => null);
+  return { gateway: !!types, types: (types || []).map((t) => ({ type: t.type, kind: t.kind, group: t.group, plugins: t.plugins })), usable: await usable.selection(workspaceId) };
+}
+
+// the entities of a kind on the gateway, but the product's own; each one usable here or not
+async function candidatesView(workspaceId, type) {
+  if (!type) throw badRequest('type is required: group/plural, e.g. security.otoroshi.io/auth-modules');
+  const list = await usable.candidates(type, { fresh: true });
+  if (!list) throw badRequest('the gateway does not answer');
+  const chosen = (await usable.selection(workspaceId)).filter((s) => s.type === type);
+  return list.map((e) => ({ ...e, usable: chosen.find((s) => s.id === e.id)?.scope || null }));
+}
+
+r.get('/gateway/entities', async ({ ctx }) => {
+  identity.requireAdmin(ctx);
+  return entitiesView(null);
+});
+r.get('/gateway/entities/candidates', async ({ ctx, query }) => {
+  identity.requireAdmin(ctx);
+  return candidatesView(null, query.get('type'));
+});
+// what every workspace may reference: the installation's selection, replaced
+r.put('/gateway/entities', async ({ ctx, body }) => {
+  identity.requireAdmin(ctx);
+  return usable.setSelection(ctx, null, body?.items);
 });
 
 const pluginSummary = (p) => ({
@@ -713,6 +745,27 @@ r.put('/workspaces/:ws/members/:user/metadata', async ({ ctx, params, body }) =>
   const saved = await identity.setMemberMetadata(c.workspace.id, params.user, values);
   await audit(c, { action: 'workspace.member.metadata', entityKind: 'user', entityId: params.user, summary: 'member metadata updated' });
   return saved;
+});
+
+// ---------------------------------------------------------------- the entities of the gateway it may reference
+
+r.get('/workspaces/:ws/gateway-entities', async ({ ctx, params }) => {
+  const c = await ws(ctx, params);
+  return entitiesView(c.workspace.id);
+});
+r.get('/workspaces/:ws/gateway-entities/candidates', async ({ ctx, params, query }) => {
+  const c = await ws(ctx, params, ['admin']);
+  return candidatesView(c.workspace.id, query.get('type'));
+});
+// what the workspace may reference — its own selection, replaced; the installation's stays
+r.put('/workspaces/:ws/gateway-entities', async ({ ctx, params, body }) => {
+  const c = await ws(ctx, params, ['admin']);
+  return usable.setSelection(c, c.workspace.id, body?.items);
+});
+// what a field of a plugin form offers: ?from=<its optionsFrom>
+r.get('/workspaces/:ws/gateway-entities/options', async ({ ctx, params, query }) => {
+  const c = await ws(ctx, params);
+  return usable.optionsFor(c.workspace.id, query.get('from'));
 });
 
 // ---------------------------------------------------------------- the people who ask to join the portal

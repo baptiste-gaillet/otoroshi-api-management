@@ -255,6 +255,9 @@ export async function composeDraft(api, { strict = false } = {}) {
 // plan ids it shares with the other apis of the installation
 export async function validateWithMetadata(workspaceId, draft, { apiId = null } = {}) {
   const v = validateDraft(draft);
+  // the entities of the gateway its plugins reference: usable in the workspace, and still there
+  const { referenceProblems } = await import('../otoroshi/usable.js');
+  for (const f of normalizeDraft(draft).flows) v.errors.push(...(await referenceProblems(workspaceId, f.plugins, { path: `flows[${f.name}]`, label: `flow "${f.name}"` })));
   // served on a domain of the workspace, or not published
   const patterns = await apiDomainsOf(workspaceId);
   const domain = normalizeDraft(draft).entrypoint.domain;

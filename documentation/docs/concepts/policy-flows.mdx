@@ -60,6 +60,51 @@ is shown as such and projected as is.
 
 ![Adding a plugin: the gateway's catalog, and the default configuration of the plugin chosen](/img/screens/console-api-plugin-add.png)
 
+### Plugins that reference another entity of the gateway
+
+Many plugins work with another entity of the gateway: the `Authentication` plugin an auth module,
+others a certificate, a workflow, a remote catalog — and the plugins of the extensions their own
+kinds, an AI provider, a threat policy. Their form names such a field, and the endpoint that lists
+the candidates.
+
+**The entities a workspace may reference** are chosen by its administrators, kind by kind —
+**Workspace settings › Gateway entities**: the kinds the plugins of the gateway reference, the
+entities of a kind on the gateway, each made usable or not. An installation administrator makes some
+usable by every workspace at once, **Global settings › Gateway entities**. They stay the gateway's:
+the product reads them, never changes them, and its own — projected, derived, made by the setup — are
+not among them.
+
+- **The form of a plugin offers them**, by name: a select of the usable entities of the kind the
+  field references, filtered as the plugin asks — `types=basic&types=ldap`, the basic and LDAP auth
+  modules; the key pairs among the certificates. A field with several references, a switch each. A
+  kind none of whose entities is usable — or that the product does not know — stays an id to type,
+  the form saying where they are made usable.
+- **A flow references a usable entity only**: a reference to another one — or to an entity the
+  gateway no longer has — is an error of the validation of the draft, which is not published; a
+  policy group the same, at its publication. An installation that upgrades from a version without
+  the selection keeps publishing: what the drafts of a workspace already referenced is made usable
+  there, once, when the gateway answers.
+- **The kind of a field**: a generic endpoint, `/apis/<group>/<version>/<plural>`, by its group and
+  its plural, as the gateway declares its kinds (`GET /apis/entities`) — the kinds of the extensions
+  alike. The older endpoints (`/api/auths`, `/api/certificates`) by a list of correspondences the
+  product keeps.
+- **The plugins of the core whose description does not name their references** — the
+  `Authentication` plugin, Multi Authentication, the expected user of an auth module, the OAuth2
+  caller, the JWE signer and extractor, the client credentials endpoint, Coraza, the client
+  certificate validator, the Izanami proxies, the Otoroshi challenge and infos (their key pairs and
+  certificates): the backoffice of Otoroshi describes their forms in the browser, the admin API does
+  not. The product completes their descriptions with the same endpoints, nested fields included —
+  the group of a nested field made where the description has none —; the tunnels of the tunnel plugin
+  are not entities the gateway declares, and stay ids to type.
+
+The admin API: `GET …/gateway-entities` (the kinds, and what is usable), `GET …/gateway-entities/candidates?type=<group>/<plural>`,
+`PUT …/gateway-entities` (`{"items": [{"type", "id"}]}`, the selection of the workspace replaced),
+`GET …/gateway-entities/options?from=<endpoint>`; the installation's under `/api/gateway/entities`.
+The command line: `otoroshi-apim gateway-entities list|kinds|candidates|add|remove (<ws> | --installation)`.
+The export of a workspace carries its selection.
+
+![The entities of the gateway a workspace may reference: the auth modules of the gateway, one made usable](/img/screens/console-ws-entities.png)
+
 ## Shared policy groups
 
 *Add policy group* pins the latest published version of a

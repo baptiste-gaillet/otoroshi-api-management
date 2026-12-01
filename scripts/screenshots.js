@@ -388,6 +388,7 @@ async function consoleTour(page) {
     ['members', 'console-ws-members', 'Workspace settings — the members of the console: administrators, producers, viewers'],
     ['teams', 'console-ws-teams', 'Workspace settings — the teams of the console'],
     ['metadata', 'console-ws-metadata', 'Workspace settings — typed metadata fields'],
+    ['entities?type=security.otoroshi.io%2Fauth-modules', 'console-ws-entities', 'Workspace settings — the entities of the gateway its flows may reference: the auth modules of the gateway, one made usable'],
     ['payments', 'console-ws-payments', 'Workspace settings — payments: the Stripe account the paid plans are sold with, and what Stripe said'],
     ['email', 'console-ws-email', 'Workspace settings — email: the notifications sent by email, to the people of the portal and to the producers, kind by kind'],
     ['webhooks', 'console-ws-webhooks', 'Workspace settings — webhooks: the events of the workspace sent to endpoints, signed, retried'],

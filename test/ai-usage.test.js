@@ -90,6 +90,8 @@ beforeAll(async () => {
   await otoroshi('POST', `${PROVIDERS}/${PROVIDER}`, { ...provider, id: PROVIDER, name: 'a fake llm', provider: 'openai', connection: { ...provider.connection, base_url: `http://${MOCK}:8080/v1`, token: 'mock' }, options: { ...provider.options, model: 'mock-1' } });
   // the api of the product: its flow proxies the provider
   await call('POST', '/workspaces', { name: `AI ${RUN}`, slug: WS });
+  // its flows may reference the provider
+  await call('PUT', ws('/gateway-entities'), { items: [{ type: 'ai-gateway.extensions.cloud-apim.com/providers', id: PROVIDER }] });
   const team = await call('POST', ws('/teams'), { name: 'Builders' });
   const api = await call('POST', ws('/apis'), { name: 'Assistant', version: '1.0.0', team_id: team.id, domain: DOMAIN, contextPath: '/' });
   state.api = api;
@@ -105,6 +107,12 @@ beforeAll(async () => {
   // an MCP server: a tool calling the fake api, served by the flow of another api, its calls audited
   const tool = await otoroshi('GET', `${TOOLS}/_template`);
   await otoroshi('POST', `${TOOLS}/${TOOL}`, { ...tool, id: TOOL, name: 'get_answer', description: 'the answer', parameters: {}, backend: { kind: 'Http', options: { url: `http://${MOCK}:8080/answer`, method: 'GET' } } });
+  await call('PUT', ws('/gateway-entities'), {
+    items: [
+      { type: 'ai-gateway.extensions.cloud-apim.com/providers', id: PROVIDER },
+      { type: 'ai-gateway.extensions.cloud-apim.com/tool-functions', id: TOOL },
+    ],
+  });
   const tools = await call('POST', ws('/apis'), { name: 'Tools', version: '1.0.0', team_id: team.id, domain: MCP_DOMAIN, contextPath: '/' });
   state.tools = tools;
   const td = tools.draft;

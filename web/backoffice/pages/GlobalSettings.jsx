@@ -8,6 +8,7 @@ import { ListToolbar, Pager, useLocalPaging, usePaging } from '../../shared/list
 import { tr, Tr } from '../../shared/i18n.jsx';
 import { EmailTransport } from './Email.jsx';
 import { DeclaredNotice, ManagedFieldset } from '../declared.jsx';
+import { GatewayEntities } from './GatewayEntities.jsx';
 
 const FORM_TITLES = () => ({ path: tr('by root path'), hostname: tr('by hostname'), root: tr('one workspace, at the root') });
 
@@ -667,14 +668,14 @@ export function AuditExporterPage({ id }) {
 export function GlobalSettingsPage({ tab }) {
   const { navigate } = useRouter();
   const { user } = useSession();
-  const tabs = user.is_admin ? ['workspaces', 'accounts', 'authentication', 'email', 'audit', 'tokens'] : ['tokens'];
+  const tabs = user.is_admin ? ['workspaces', 'accounts', 'authentication', 'email', 'entities', 'audit', 'tokens'] : ['tokens'];
   return (
     <div className="page">
       <PageHead title={tr('Global settings')} sub={tr('Installation-level: workspaces, accounts, access tokens.')} />
       <div className="tabs mb-16">
         {tabs.map((t) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => navigate(`/settings/${t}`)}>
-            {t === 'tokens' ? tr('API tokens') : t === 'audit' ? tr('Audit export') : tr(t[0].toUpperCase() + t.slice(1))}
+            {t === 'tokens' ? tr('API tokens') : t === 'audit' ? tr('Audit export') : t === 'entities' ? tr('Gateway entities') : tr(t[0].toUpperCase() + t.slice(1))}
           </button>
         ))}
       </div>
@@ -682,6 +683,7 @@ export function GlobalSettingsPage({ tab }) {
       {tab === 'accounts' && user.is_admin && <Accounts />}
       {tab === 'authentication' && user.is_admin && <Authentication />}
       {tab === 'email' && user.is_admin && <EmailTransport />}
+      {tab === 'entities' && user.is_admin && <GatewayEntities client={api} scope="installation" canEdit />}
       {tab === 'audit' && user.is_admin && <AuditExport />}
       {tab === 'tokens' && <Tokens />}
     </div>

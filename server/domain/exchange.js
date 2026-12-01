@@ -53,6 +53,8 @@ export async function exportWorkspace(ws) {
     apis,
     applications,
     subscriptions,
+    // the entities of the gateway its flows may reference: their type and id, the gateway's
+    gateway_entities: (await db`select type, entity_id as id, name, attributes from gateway_entity_refs where workspace_id = ${ws.id} order by type, name`),
   };
 }
 
@@ -68,6 +70,14 @@ export async function importWorkspace(ctx, ws, doc) {
       await tx`insert into teams (id, workspace_id, name, description, personal, side, metadata) values (${t.id}, ${ws.id}, ${t.name}, ${t.description || ''}, ${!!t.personal}, ${side}, ${t.metadata || {}})
         on conflict (id) do update set name = excluded.name, description = excluded.description`;
       stats.teams++;
+    }
+    // the entities of the gateway its flows may reference, as exported: the gateway is not asked —
+    // a reference it no longer has is reported by the validation of a draft
+    for (const g of doc.gateway_entities || []) {
+      if (!g?.type || !g?.id) continue;
+      await tx`insert into gateway_entity_refs (workspace_id, type, entity_id, name, attributes, created_by)
+        values (${ws.id}, ${g.type}, ${g.id}, ${g.name || ''}, ${g.attributes || {}}, ${ctx.user?.email || null})
+        on conflict ((coalesce(workspace_id, '')), type, entity_id) do nothing`;
     }
     for (const a of doc.apis || []) {
       await tx`insert into apis (id, workspace_id, team_id, slug, name, version, description, tags, visibility, acl, lifecycle, previous_version_id, draft, metadata, categories, featured)
