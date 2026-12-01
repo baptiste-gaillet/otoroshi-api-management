@@ -268,7 +268,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .table .actions { text-align: right; white-space: nowrap; }
 
 /* ------------------------------------------------------------------ tabs */
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; }
 .tabs a, .tabs button {
   font: inherit; font-weight: 550; font-size: 13.5px; color: var(--muted); padding: 10px 12px; border: 0; background: none; cursor: pointer;
   border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; display: inline-flex; gap: 6px; align-items: center;
